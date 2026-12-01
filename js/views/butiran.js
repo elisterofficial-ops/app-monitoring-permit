@@ -1,10 +1,10 @@
+// Butiran permit: nama, status yang jelas, maklumat penting dan butang besar.
 import { I } from '../icons.js';
-import { esc, fmtDate, fmtLong, fmtRM, dayName, today, diffDays, scase, tcase, waNumber, mapsUrl, BULAN, tempohLabel } from '../util.js';
+import { esc, fmtDate, fmtLong, fmtMed, fmtRM, dayName, scase, tcase, waNumber, mapsUrl, BULAN, tempohLabel, STATUS } from '../util.js';
 import { state, chain, canEdit, updateRecord, uploadPhoto, compressImage } from '../store.js';
-import { header, badge, empty, toast, busy, pickFile, getLocation } from '../ui.js';
+import { header, empty, toast, busy, pickFile, getLocation } from '../ui.js';
 import { scanPermit, confirmNumber } from './scan.js';
 
-const COLOR = { ok: '#34d399', warn: '#fbbf24', bad: '#fb7185', mute: '#a3adc4' };
 const clsOf = (s) => ({ 'SAH': 'ok', 'AKAN TAMAT': 'warn', 'TAMAT': 'bad' }[s] || 'mute');
 
 function waText(r) {
@@ -25,47 +25,46 @@ function row(label, value, extra = '') {
   return `<div class="drow"><span class="dl">${esc(label)}</span><span class="dv">${value}${extra}</span></div>`;
 }
 
-function hero(r) {
-  const cls = clsOf(r.status);
-  const col = COLOR[cls];
-  let big = '';
-  let line = '';
+// Jalur status: satu ayat besar dan satu baris tarikh.
+function band(r) {
+  let t = '';
+  let s = '';
   if (r.status === 'REKOD') {
-    line = `Rekod sahaja${r.mula ? ` · ${esc(fmtLong(r.mula))}` : ''}`;
+    t = 'Rekod sahaja';
+    s = r.mula ? `Direkod ${esc(fmtLong(r.mula))}` : '';
   } else if (r.tempoh === 'SEKALI BAYAR' && r.status === 'SAH') {
-    line = `Sekali bayar${r.mula ? ` pada ${esc(fmtLong(r.mula))}` : ''} · tiada tarikh tamat`;
-  } else if (r.status === 'SAH' || r.status === 'AKAN TAMAT') {
-    big = String(r.baki);
-    line = `hari lagi · tamat ${dayName(r.tamat)}, ${fmtLong(r.tamat)}`;
+    t = 'Sah · sekali bayar';
+    s = 'Tiada tarikh tamat';
+  } else if (r.status === 'SAH') {
+    t = `Sah · ${r.baki} hari lagi`;
+    s = `Tamat ${esc(dayName(r.tamat))}, ${esc(fmtLong(r.tamat))}`;
+  } else if (r.status === 'AKAN TAMAT') {
+    t = `Akan tamat · ${r.baki} hari lagi`;
+    s = `Tarikh tamat ${esc(fmtLong(r.tamat))} · perlu diperbaharui`;
   } else if (r.status === 'TAMAT') {
-    big = String(Math.abs(r.baki));
-    line = `hari lalu · tamat ${fmtLong(r.tamat)}`;
+    const n = Math.abs(r.baki);
+    t = n === 0 ? 'Tamat hari ini' : `Tamat ${n} hari lalu`;
+    s = `Tarikh tamat ${esc(fmtLong(r.tamat))} · belum diperbaharui`;
   } else if (r.status === 'DIPERBAHARUI') {
     const n = state.renewals.get(r.id);
-    line = `Diperbaharui${n ? ` oleh <a href="#/permit/${encodeURIComponent(n.id)}">${esc(n.id)}</a>` : ''} · tamat ${esc(fmtLong(r.tamat))}`;
+    t = 'Sudah diperbaharui';
+    s = `${n ? `Diganti oleh <a href="#/permit/${encodeURIComponent(n.id)}">${esc(n.id)}</a> · ` : ''}tamat ${esc(fmtLong(r.tamat))}`;
   } else if (r.status === 'SELESAI') {
-    line = `Permit bermusim selesai pada ${esc(fmtLong(r.tamat))}`;
+    t = 'Selesai';
+    s = `Permit bermusim tamat ${esc(fmtLong(r.tamat))}`;
   } else {
-    line = 'Tarikh tamat belum diisi';
+    t = 'Tiada tarikh tamat';
+    s = 'Tarikh tamat belum diisi dalam rekod.';
   }
-  let bar = '';
-  if (r.mula && r.tamat) {
-    const span = diffDays(r.mula, r.tamat) + 1;
-    const gone = Math.min(Math.max(diffDays(r.mula, today()) + 1, 0), span);
-    const pct = Math.round((gone / span) * 100);
-    const per = r.tempohBulan >= 1 ? `${r.tempohBulan} bulan` : `${span} hari`;
-    bar = `<div><div class="pbar" role="img" aria-label="Tempoh permit sudah berjalan ${pct} peratus"><div style="width:${pct}%;background:${col};box-shadow:0 0 10px ${col}88"></div></div>
-      <div class="pbar-l"><span>${fmtDate(r.mula)}</span><span>${per}</span><span>${fmtDate(r.tamat)}</span></div></div>`;
-  }
-  return `<section class="phero ${cls}">
-    <div class="phero-top">
-      <div><div class="phero-name">${esc(r.nama)}</div>
-        <div class="tags"><span class="tag">${esc(scase(r.jenis))}</span><span class="tag">${r.status === 'REKOD' ? 'Rekod sahaja' : tempohLabel(r.tempoh)}</span></div></div>
-      ${badge(r.status)}
-    </div>
-    ${big ? `<div class="phero-big"><span class="num" style="color:${col}">${big}</span><span>${esc(line)}</span></div>` : `<div class="sub">${line}</div>`}
-    ${bar}
-  </section>`;
+  return `<div class="band ${clsOf(r.status)}"><span class="band-t">${esc(t)}</span>${s ? `<span class="band-s">${s}</span>` : ''}</div>`;
+}
+
+function histItem(x) {
+  const period = x.mula && x.tamat ? `${fmtMed(x.mula)} hingga ${fmtMed(x.tamat)}` : fmtMed(x.mula) || x.id;
+  const label = (STATUS[x.status] && STATUS[x.status].label) || x.status;
+  const sub = [x.id, label, x.dibayar != null ? fmtRM(x.dibayar) : ''].filter(Boolean).join(' · ');
+  return `<a href="#/permit/${encodeURIComponent(x.id)}" class="hist-i">
+    <span class="hist-m"><span class="hist-t">${esc(period)}</span><span class="hist-s">${esc(sub)}</span></span>${I.chevron}</a>`;
 }
 
 export default {
@@ -75,53 +74,60 @@ export default {
     if (!r) return `<div class="page">${header('Butiran permit', { back: '#/cari' })}${empty('Rekod tidak dijumpai', 'Mungkin ID rekod telah ditukar dalam Sheet.')}</div>`;
     const edit = canEdit();
     const { prev, next } = chain(r);
+    const unit = r.unitKuantiti === 'lot' ? 'petak' : r.unitKuantiti || '';
+    const lokasi = [r.kawasan ? esc(tcase(r.kawasan)) : '', r.kedudukan ? `<span class="sub">${esc(r.kedudukan)}</span>` : ''].filter(Boolean).join('<br>');
+    const tempoh = r.status === 'REKOD' || (r.tempoh === 'SEKALI BAYAR' && !r.tamat)
+      ? (r.mula ? esc(fmtMed(r.mula)) : '-')
+      : r.mula && r.tamat ? `${esc(fmtMed(r.mula))} hingga ${esc(fmtMed(r.tamat))}` : '<span class="muted">Belum diisi</span>';
     const bayar = r.dibayar != null
-      ? `<b class="mono">${esc(fmtRM(r.dibayar))}</b>${r.tarikhBayar ? ` · ${BULAN[r.tarikhBayar.getUTCMonth()].slice(0, 3)} ${r.tarikhBayar.getUTCFullYear()}` : ''}`
+      ? `${esc(fmtRM(r.dibayar))}${r.tarikhBayar ? `<br><span class="sub">${BULAN[r.tarikhBayar.getUTCMonth()]} ${r.tarikhBayar.getUTCFullYear()}</span>` : ''}`
       : '<span class="muted">Belum diisi</span>';
-    const jumlah = r.jumlah != null ? `<b class="mono">${esc(fmtRM(r.jumlah))}</b>` : `<span class="muted">Kadar ${esc(scase(r.jenis))} belum ditetapkan</span>`;
-    const actions = [];
-    if (edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD') actions.push(`<a class="act primary" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui</a>`);
-    actions.push(`<a class="act green" href="https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
-    if (r.koordinat) actions.push(`<a class="act" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Peta</a>`);
-    else if (edit) actions.push(`<button type="button" class="act" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
+    const beza = r.jumlah != null && (r.dibayar == null || Math.abs(r.jumlah - r.dibayar) > 0.5);
 
-    const fileBtn = (link, label, act) => link
-      ? `<a class="fbtn" href="${esc(link)}" target="_blank" rel="noopener">${I.image}<span>${esc(label)}</span>${I.ext}</a>`
-      : edit ? `<button type="button" class="fbtn dashed" data-act="${act}">${I.camera}<span>Muat naik ${esc(label.toLowerCase())}</span></button>` : '';
+    const btns = [];
+    const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
+    if (renew) btns.push(`<a class="bbtn primary wide" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui permit</a>`);
+    if (r.koordinat) btns.push(`<a class="bbtn${renew ? '' : ' primary'}" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Buka peta</a>`);
+    else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
+    if (r.permitAsal) btns.push(`<a class="bbtn" href="${esc(r.permitAsal)}" target="_blank" rel="noopener">${I.doc}Permit asal</a>`);
+    else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="permit">${I.camera}Gambar permit</button>`);
+    if (r.gambarLokasi) btns.push(`<a class="bbtn" href="${esc(r.gambarLokasi)}" target="_blank" rel="noopener">${I.image}Gambar lokasi</a>`);
+    else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="gambar">${I.camera}Gambar lokasi</button>`);
+    btns.push(`<a class="bbtn" href="https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
 
     return `<div class="page">
-      ${header('Butiran permit', { back: '#/cari', right: edit ? `<a class="icon-btn" href="#/sunting/${encodeURIComponent(r.id)}" aria-label="Sunting rekod">${I.edit}</a>` : `<span class="sub">${esc(r.id)}</span>` })}
-      ${hero(r)}
-      <div class="acts" style="--n:${actions.length}">${actions.join('')}</div>
+      <div class="ptop">
+        <a class="back" href="#/cari" data-back>${I.back}Kembali</a>
+        ${edit ? `<a class="icon-btn" href="#/sunting/${encodeURIComponent(r.id)}" aria-label="Sunting rekod">${I.edit}</a>` : ''}
+      </div>
+      <div class="ptitle">
+        <span class="sub">${esc(scase(r.jenis))} · ${esc(r.id)}</span>
+        <h1 class="h1">${esc(r.nama)}</h1>
+      </div>
+      ${band(r)}
 
       <section class="card dl-card">
-        ${row('ID rekod', esc(r.id))}
-        ${row('No. permit', r.noPermit ? esc(r.noPermit) : '<span class="amber">Belum diisi</span>', !r.noPermit && edit ? ` <button type="button" class="mini" data-act="imbas">Imbas permit</button>` : '')}
-        ${row('Kawasan', r.kawasan ? esc(tcase(r.kawasan)) : '<span class="muted">-</span>')}
-        ${r.kedudukan ? row('Kedudukan', esc(r.kedudukan)) : ''}
-        ${r.kuantiti ? row('Kuantiti', esc(`${r.kuantiti} ${r.unitKuantiti || ''}`)) : ''}
+        ${row('No. permit', r.noPermit ? esc(r.noPermit) : '<span class="muted">Belum diisi</span>', !r.noPermit && edit ? ` <button type="button" class="mini" data-act="imbas">Imbas permit</button>` : '')}
+        ${lokasi ? row('Lokasi', lokasi) : ''}
+        ${r.kuantiti ? row(unit === 'petak' ? 'Bilangan petak' : 'Kuantiti', esc(`${r.kuantiti}${unit && unit !== 'petak' ? ` ${unit}` : ''}`)) : ''}
         ${r.k10 || r.k20 || r.hiburan ? row('Tambahan', esc([r.k10 ? `${r.k10} khemah 10x10` : '', r.k20 ? `${r.k20} khemah 20x20` : '', r.hiburan ? `${r.hiburan} hiburan` : ''].filter(Boolean).join(', '))) : ''}
-        ${row('Jumlah dibayar', bayar)}
+        ${row(r.status === 'REKOD' ? 'Tarikh' : 'Tempoh', tempoh)}
+        ${row('Jenis tempoh', r.status === 'REKOD' ? 'Rekod sahaja' : esc(tempohLabel(r.tempoh)))}
+        ${row('Bayaran', bayar)}
+        ${beza ? row('Jumlah ikut kadar', esc(fmtRM(r.jumlah))) : ''}
         ${r.resit ? row('No. resit', esc(r.resit)) : ''}
-        ${row('Jumlah keseluruhan', jumlah)}
-        ${state.ketua ? '' : row('Pengurus premis', r.pengurus ? esc(r.pengurus) : '<span class="muted">-</span>')}
+        ${!state.ketua && r.pengurus ? row('Pengurus premis', esc(r.pengurus)) : ''}
         ${r.alamat ? row('Alamat', esc(r.alamat).replace(/\n/g, '<br>')) : ''}
         ${r.telefon ? row('No. telefon', `<a href="tel:${esc(r.telefon.replace(/\s/g, ''))}">${esc(r.telefon)}</a>`) : ''}
-        ${r.koordinat ? row('Koordinat', `<a href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${esc(r.koordinat)}</a>`) : ''}
-        ${row('Unit', esc(tcase(r.unit || '-')))}
-        ${r.catatan ? row('Catatan', esc(r.catatan)) : ''}
+        ${r.catatan ? row('Catatan', `<span class="sub" style="text-align:right">${esc(r.catatan)}</span>`) : ''}
       </section>
 
-      <div class="files">${fileBtn(r.permitAsal, 'Permit asal', 'permit')}${fileBtn(r.gambarLokasi, 'Gambar lokasi', 'gambar')}</div>
+      <div class="bbtns">${btns.join('')}</div>
 
-      <section class="card">
-        <h2 class="h2">Sejarah</h2>
-        ${prev.length || next.length ? `<div class="hist">
-          ${next.reverse().map((x) => `<a href="#/permit/${encodeURIComponent(x.id)}" class="hist-i">${badge(x.status)}<span>${esc(x.id)} · ${esc(fmtDate(x.mula))} hingga ${esc(fmtDate(x.tamat))}</span></a>`).join('')}
-          <div class="hist-i cur"><span class="badge mute">Rekod ini</span><span>${esc(r.id)} · ${esc(fmtDate(r.mula))} hingga ${esc(fmtDate(r.tamat))}</span></div>
-          ${prev.map((x) => `<a href="#/permit/${encodeURIComponent(x.id)}" class="hist-i">${badge(x.status)}<span>${esc(x.id)} · ${esc(fmtDate(x.mula))} hingga ${esc(fmtDate(x.tamat))}</span></a>`).join('')}
-        </div>` : '<div class="sub">Tiada permit terdahulu dalam daftar.</div>'}
-      </section>
+      ${prev.length || next.length ? `<section style="display:flex;flex-direction:column;gap:8px">
+        ${next.length ? `<h2 class="h2">Permit lebih baharu</h2>${next.reverse().map(histItem).join('')}` : ''}
+        ${prev.length ? `<h2 class="h2">Permit terdahulu</h2>${prev.map(histItem).join('')}` : ''}
+      </section>` : ''}
     </div>`;
   },
   bind(el, ctx) {

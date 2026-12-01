@@ -1,9 +1,27 @@
 // Komponen paparan yang dikongsi semua skrin.
 import { I } from './icons.js';
-import { esc, statusCls, fmtDate, scase, tcase } from './util.js';
+import { esc, statusCls, fmtDate, fmtMed, scase, tcase, STATUS } from './util.js';
 
 export function badge(status) {
-  return `<span class="badge ${statusCls(status)}">${esc(status || '-')}</span>`;
+  return `<span class="badge ${statusCls(status)}">${esc((STATUS[status] && STATUS[status].label) || status || '-')}</span>`;
+}
+
+// Satu baris permit: nama, jenis dan lokasi di kiri; status dan tarikh di kanan. Dipakai di Utama dan Cari.
+export function recordRow(r) {
+  const cls = statusCls(r.status);
+  const dim = r.status === 'DIPERBAHARUI' || r.status === 'SELESAI';
+  const label = r.status === 'AKAN TAMAT' && r.baki != null ? `${r.baki} hari` : (STATUS[r.status] && STATUS[r.status].label) || r.status || '-';
+  const lokasi = r.kawasan ? tcase(r.kawasan) : r.kedudukan ? tcase(r.kedudukan) : '';
+  const qty = r.kuantiti && r.unitKuantiti ? `${r.kuantiti} ${r.unitKuantiti === 'lot' ? 'petak' : r.unitKuantiti}` : '';
+  const sub = [scase(r.jenis), lokasi, qty].filter(Boolean).join(' · ');
+  let bila = '';
+  if (r.status === 'REKOD') bila = fmtMed(r.mula);
+  else if (r.tempoh === 'SEKALI BAYAR' && !r.tamat) bila = 'Sekali bayar';
+  else bila = fmtMed(r.tamat);
+  return `<a class="row-i${dim ? ' dim' : ''}" href="#/permit/${encodeURIComponent(r.id)}">
+    <span class="row-m"><span class="row-n">${esc(r.nama)}</span><span class="row-s">${esc(sub)}</span></span>
+    <span class="row-r"><span class="badge ${cls}">${esc(label)}</span>${bila ? `<span class="row-d">${esc(bila)}</span>` : ''}</span>
+  </a>`;
 }
 
 let toastTimer;

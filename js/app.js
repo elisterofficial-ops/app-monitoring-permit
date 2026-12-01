@@ -45,9 +45,10 @@ function renderNav(active, hidden) {
   nav.hidden = false;
   const item = (r, ic, label) =>
     `<a href="#/${r}" class="nav-i${active === r ? ' on' : ''}"${active === r ? ' aria-current="page"' : ''}>${I[ic]}<span>${label}</span></a>`;
+  // Profil dibuka dari ikon di penjuru Utama. Ketua dan pautan lihat sahaja tidak nampak Tambah.
   nav.innerHTML = item('utama', 'home', 'Utama') + item('cari', 'search', 'Cari')
-    + (canEdit() ? `<a href="#/tambah" class="nav-fab" aria-label="Tambah permit">${I.plus}</a>` : '')
-    + item('hasil', 'chart', 'Hasil') + item('profil', 'user', 'Profil');
+    + (canEdit() ? item('tambah', 'plusc', 'Tambah') : '')
+    + item('hasil', 'chart', 'Hasil');
 }
 
 const go = (hash) => { location.hash = hash; };

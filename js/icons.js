@@ -1,4 +1,4 @@
-// Ikon garis (SVG) ikut gaya lakaran Neon gelap.
+// Ikon garis (SVG).
 const s = (p, w = 1.8) =>
   `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 
@@ -6,6 +6,7 @@ export const I = {
   home: s('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),
   search: s('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
   plus: s('<path d="M12 5v14M5 12h14"/>', 2.2),
+  plusc: s('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', 2),
   chart: s('<path d="M3 21h18"/><path d="M6 17v-6M12 17V5M18 17v-4"/>'),
   mail: s('<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>'),
   bell: s('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),

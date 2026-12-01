@@ -1,17 +1,19 @@
+// Cari: satu kotak carian, penapis status dan jenis, senarai baris yang mudah dibaca.
 import { I } from '../icons.js';
-import { esc, norm, debounce } from '../util.js';
-import { state, frequent, shortName } from '../store.js';
-import { recordCard, empty } from '../ui.js';
+import { esc, norm, debounce, scase } from '../util.js';
+import { state } from '../store.js';
+import { recordRow, empty } from '../ui.js';
 
 const FILTERS = [
-  ['semua', 'Semua', ''],
-  ['perhatian', 'Perhatian', ''],
-  ['SAH', 'Sah', 'ok'],
-  ['AKAN TAMAT', 'Akan tamat', 'warn'],
-  ['TAMAT', 'Tamat', 'bad'],
-  ['BERMUSIM', 'Bermusim', ''],
-  ['REKOD', 'Rekod', ''],
+  ['semua', 'Semua'],
+  ['perhatian', 'Perlu tindakan'],
+  ['SAH', 'Sah'],
+  ['AKAN TAMAT', 'Akan tamat'],
+  ['TAMAT', 'Tamat'],
 ];
+
+// Yang perlu tindakan dahulu, kemudian yang masih sah, dan rekod lama di bawah.
+const RANK = { 'TAMAT': 0, 'AKAN TAMAT': 1, 'SAH': 2, 'TIADA TARIKH': 3, 'REKOD': 4, 'SELESAI': 5, 'DIPERBAHARUI': 6 };
 
 function match(r, f) {
   if (f === 'semua') return true;
@@ -20,13 +22,19 @@ function match(r, f) {
   return r.status === f;
 }
 
-function search(q, f) {
+function search(q, f, j) {
   const n = norm(q);
-  let rows = state.records.filter((r) => match(r, f));
+  let rows = state.records.filter((r) => match(r, f) && (!j || r.jenis === j));
   if (n) {
-    rows = rows.filter((r) => norm([r.nama, r.noPermit, r.id, r.idLama, r.kawasan, r.pengurus, r.jenis].join('|')).includes(n));
+    rows = rows.filter((r) => norm([r.nama, r.noPermit, r.id, r.idLama, r.kawasan, r.kedudukan, r.pengurus, r.jenis].join('|')).includes(n));
   }
-  return rows.sort((a, b) => (b.mula || 0) - (a.mula || 0));
+  return rows.sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3)
+    || (a.status === 'AKAN TAMAT' ? (a.baki ?? 0) - (b.baki ?? 0) : (b.tamat || b.mula || 0) - (a.tamat || a.mula || 0)));
+}
+
+function jenisAda() {
+  const s = new Set(state.records.map((r) => r.jenis).filter(Boolean));
+  return [...s].sort();
 }
 
 export default {
@@ -34,16 +42,26 @@ export default {
   render(ctx) {
     const q = ctx.q.get('q') || '';
     const f = ctx.q.get('status') || 'semua';
+    const j = ctx.q.get('jenis') || '';
     return `<div class="page">
-      <div class="pt"><h1 class="h1">Cari permit</h1><div class="sub">Nama premis, no. permit, ID rekod atau kawasan</div></div>
+      <h1 class="h1">Cari permit</h1>
       <div class="search">
         <label class="sr" for="q">Cari permit</label>
         ${I.search}
-        <input id="q" type="search" value="${esc(q)}" placeholder="Contoh: Eco Shop" autocomplete="off" enterkeyhint="search">
+        <input id="q" type="search" value="${esc(q)}" placeholder="Nama, no. permit atau lokasi" autocomplete="off" enterkeyhint="search">
         <button type="button" class="clear" aria-label="Kosongkan carian" ${q ? '' : 'hidden'}>${I.x}</button>
       </div>
       <div class="chips" role="group" aria-label="Tapis status">
-        ${FILTERS.map(([k, l, led]) => `<button type="button" class="chip${k === f ? ' on' : ''}" data-f="${esc(k)}" aria-pressed="${k === f}">${led ? `<span class="led ${led}"></span>` : ''}${l}</button>`).join('')}
+        ${FILTERS.map(([k, l]) => `<button type="button" class="chip${k === f ? ' on' : ''}" data-f="${esc(k)}" aria-pressed="${k === f}">${l}</button>`).join('')}
+      </div>
+      <div class="cari-bar">
+        <span class="count" id="count"></span>
+        <label><span class="sr">Jenis permit</span>
+          <select class="sel" id="jenis">
+            <option value="">Semua jenis</option>
+            ${jenisAda().map((x) => `<option value="${esc(x)}"${x === j ? ' selected' : ''}>${esc(scase(x))}</option>`).join('')}
+          </select>
+        </label>
       </div>
       <div id="results"></div>
     </div>`;
@@ -51,32 +69,29 @@ export default {
   bind(el, ctx) {
     let q = ctx.q.get('q') || '';
     let f = ctx.q.get('status') || 'semua';
+    let j = ctx.q.get('jenis') || '';
     let limit = 40;
     const input = el.querySelector('#q');
     const clear = el.querySelector('.clear');
     const out = el.querySelector('#results');
+    const count = el.querySelector('#count');
 
     const sync = () => {
       const p = new URLSearchParams();
       if (q) p.set('q', q);
       if (f !== 'semua') p.set('status', f);
+      if (j) p.set('jenis', j);
       const s = p.toString();
       history.replaceState(null, '', `#/cari${s ? `?${s}` : ''}`);
     };
 
     const draw = () => {
-      const rows = search(q, f);
-      let html = `<div class="count">${rows.length} rekod ditemui</div>`;
-      html += rows.length
-        ? `<div class="list">${rows.slice(0, limit).map((r) => recordCard(r, { renewed: state.renewals.has(r.id) })).join('')}</div>`
-        : empty('Tiada rekod ditemui', 'Cuba sebahagian nama sahaja, atau tukar penapis status.');
-      if (rows.length > limit) html += `<button type="button" class="btn ghost wide" data-more>Tunjuk lagi (${rows.length - limit})</button>`;
-      if (!q && f === 'semua') {
-        const fr = frequent(6).filter((x) => x.count > 1);
-        if (fr.length) {
-          html = `<div class="count">Pemohon kerap</div><div class="chips">${fr.map((x) => `<button type="button" class="chip" data-q="${esc(shortName(x.nama) || x.nama)}">${esc(shortName(x.nama) || x.nama)} <b class="cyan">${x.count}</b></button>`).join('')}</div>` + html;
-        }
-      }
+      const rows = search(q, f, j);
+      count.textContent = `${rows.length} permit dijumpai`;
+      let html = rows.length
+        ? `<section class="rows" aria-label="Keputusan carian">${rows.slice(0, limit).map((r) => recordRow(r)).join('')}</section>`
+        : empty('Tiada permit dijumpai', 'Cuba sebahagian nama sahaja, atau tukar penapis.');
+      if (rows.length > limit) html += `<button type="button" class="btn ghost wide" data-more style="margin-top:12px">Tunjuk lagi (${rows.length - limit})</button>`;
       out.innerHTML = html;
     };
 
@@ -107,17 +122,14 @@ export default {
       sync();
       draw();
     });
+    el.querySelector('#jenis').addEventListener('change', (e) => {
+      j = e.target.value;
+      limit = 40;
+      sync();
+      draw();
+    });
     out.addEventListener('click', (e) => {
-      const m = e.target.closest('[data-more]');
-      if (m) { limit += 60; draw(); return; }
-      const c = e.target.closest('[data-q]');
-      if (c) {
-        input.value = c.dataset.q;
-        q = c.dataset.q;
-        clear.hidden = false;
-        sync();
-        draw();
-      }
+      if (e.target.closest('[data-more]')) { limit += 60; draw(); }
     });
     draw();
     if (!q && !ctx.q.get('status')) input.focus({ preventScroll: true });

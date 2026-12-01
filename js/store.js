@@ -346,7 +346,7 @@ export function counts() {
 export function perhatian() {
   const akan = state.records.filter((r) => r.status === 'AKAN TAMAT').sort((a, b) => (a.baki ?? 0) - (b.baki ?? 0));
   const tamat = state.records.filter((r) => r.status === 'TAMAT').sort((a, b) => (b.tamat || 0) - (a.tamat || 0));
-  return [...akan, ...tamat];
+  return [...tamat, ...akan];
 }
 
 export function years() {

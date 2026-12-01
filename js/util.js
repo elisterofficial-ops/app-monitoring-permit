@@ -64,6 +64,7 @@ export const diffDays = (a, b) => Math.round((b - a) / DAY);
 export const fmtDate = (d) => (d ? `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}` : '');
 export const fmtLong = (d) => (d ? `${d.getUTCDate()} ${BULAN[d.getUTCMonth()]} ${d.getUTCFullYear()}` : '');
 export const fmtShort = (d) => (d ? `${d.getUTCDate()} ${BULAN_PENDEK[d.getUTCMonth()]}` : '');
+export const fmtMed = (d) => (d ? `${d.getUTCDate()} ${BULAN_PENDEK[d.getUTCMonth()]} ${d.getUTCFullYear()}` : '');
 export const dayName = (d) => (d ? HARI[d.getUTCDay()] : '');
 export const isoDate = (d) => (d ? `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}` : '');
 

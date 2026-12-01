@@ -135,6 +135,11 @@ function chooser() {
       <span class="choice-t">Isi manual</span>
       <span class="sub">Taip semua butiran sendiri.</span>
     </a>
+    <a class="choice" href="#/ulang">
+      <span class="choice-ic v">${I.copy}</span>
+      <span class="choice-t">Ulang permit</span>
+      <span class="sub">Pemohon yang sama datang lagi: salin butiran permit terakhirnya.</span>
+    </a>
   </div>`;
 }
 
