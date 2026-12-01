@@ -1,4 +1,4 @@
-// Log masuk Google (Google Identity Services) dan panggilan API Sheets, Drive dan Docs.
+// Log masuk Google (Google Identity Services) dan panggilan API Sheets dan Drive.
 // Token disimpan dalam peranti sahaja dan tamat dalam masa sejam.
 import { CONFIG } from './config.js';
 
@@ -166,6 +166,3 @@ export const drive = {
   trash: (id) => api(`${DRIVE}/files/${id}`, { method: 'PATCH', query: { supportsAllDrives: 'true' }, body: { trashed: true } }),
 };
 
-export const docs = {
-  batchUpdate: (id, requests) => api(`https://docs.googleapis.com/v1/documents/${id}:batchUpdate`, { method: 'POST', body: { requests } }),
-};

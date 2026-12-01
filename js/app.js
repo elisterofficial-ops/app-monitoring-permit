@@ -12,11 +12,10 @@ import cari from './views/cari.js';
 import butiran from './views/butiran.js';
 import borang from './views/borang.js';
 import hasil from './views/hasil.js';
-import surat from './views/surat.js';
 import profil from './views/profil.js';
 
 // 'ketua' ialah Utama: alamat pautan ketua dikekalkan supaya ikon di skrin utama iPhone membawa pautan itu.
-const VIEWS = { utama, ketua: utama, cari, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, surat, profil };
+const VIEWS = { utama, ketua: utama, cari, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil };
 const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting']);
 let app = document.getElementById('app');
 
@@ -48,7 +47,7 @@ function renderNav(active, hidden) {
     `<a href="#/${r}" class="nav-i${active === r ? ' on' : ''}"${active === r ? ' aria-current="page"' : ''}>${I[ic]}<span>${label}</span></a>`;
   nav.innerHTML = item('utama', 'home', 'Utama') + item('cari', 'search', 'Cari')
     + (canEdit() ? `<a href="#/tambah" class="nav-fab" aria-label="Tambah permit">${I.plus}</a>` : '')
-    + item('hasil', 'chart', 'Hasil') + (state.ketua ? item('profil', 'user', 'Profil') : item('surat', 'mail', 'Surat'));
+    + item('hasil', 'chart', 'Hasil') + item('profil', 'user', 'Profil');
 }
 
 const go = (hash) => { location.hash = hash; };
@@ -88,7 +87,8 @@ function route(keepScroll = false) {
     history.replaceState(null, '', '#/utama');
     r.name = 'utama';
   }
-  if (state.ketua && r.name === 'surat') {
+  // Ciri surat sudah dibuang: pautan lama ke #/surat dibawa ke Utama.
+  if (r.name === 'surat') {
     history.replaceState(null, '', '#/utama');
     r.name = 'utama';
   }
@@ -99,7 +99,7 @@ function route(keepScroll = false) {
     const html = view.render(ctx);
     freshApp();
     app.innerHTML = html;
-    renderNav(state.ketua && r.name === 'profil' ? 'profil' : view.nav || r.name, view.hideNav);
+    renderNav(r.name === 'profil' ? 'profil' : view.nav || r.name, view.hideNav);
     if (view.bind) view.bind(app, ctx);
   } catch (e) {
     console.error(e);

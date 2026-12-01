@@ -416,24 +416,6 @@ details.more .fld { margin-top: 6px; }
 .tile2.violet { background: rgba(167, 139, 250, .08); border-color: rgba(167, 139, 250, .45); }
 .tile2.violet .tile-n { color: var(--violet); font-size: 22px; }
 
-/* Surat */
-.tabs { padding: 4px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.tabs a { height: 40px; border-radius: 12px; color: var(--soft); font-size: 12.5px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 4px; }
-.tabs a.on { background: var(--violet); color: #160b33; font-weight: 700; }
-.paper {
-  padding: 14px 16px 12px; border-radius: 14px; background: #fff; color: #1b1b1b; font-family: Arial, sans-serif; font-size: 10.5px;
-  line-height: 1.5; box-shadow: 0 0 30px rgba(167, 139, 250, .25); display: flex; flex-direction: column; gap: 6px;
-}
-.paper-h { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1b1b1b; padding-bottom: 5px; gap: 8px; }
-.paper-org { font-family: Georgia, serif; font-size: 12px; font-weight: 700; letter-spacing: .3px; }
-.paper-addr { font-size: 9px; color: #666; }
-.paper-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.paper-salam { font-family: Georgia, serif; font-style: italic; font-size: 11px; }
-.paper .just { text-align: justify; }
-.paper .fade { color: #8a8a8a; }
-.paper-sign { margin-top: 6px; }
-.paper mark { background: #fde68a; color: #1b1b1b; padding: 0 4px; border-radius: 3px; }
-
 /* Panduan pasang */
 .install-card { width: 100%; text-align: left; }
 .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--soft); }

@@ -1,6 +1,6 @@
 import { I } from '../icons.js';
 import { esc, fmtRM, fmtLong, fmtShort, today, greet, scase, tcase, timeAgo, dayName } from '../util.js';
-import { state, counts, perhatian, hasil, suratDue, suratTamat, suratUpcoming, canEdit } from '../store.js';
+import { state, counts, perhatian, hasil, canEdit } from '../store.js';
 import { initials } from '../ui.js';
 import { isStandalone, isIOS, isAndroid } from '../install.js';
 
@@ -55,15 +55,6 @@ export default {
     const c = counts();
     const list = perhatian();
     const jenisAktif = new Set([...h.byJenis.keys()]).size;
-    const due = suratDue().length + suratTamat().length;
-    const up = suratUpcoming();
-    let banner = '';
-    if (up.length && !state.ketua) {
-      const d0 = up[0].tarikhSurat;
-      const group = up.filter((x) => +x.tarikhSurat === +d0);
-      const tamat = group[0].r.tamat;
-      banner = `<a class="info-banner" href="#/surat?tab=akan">${I.cal}<div>${group.length} permit tahunan tamat ${esc(fmtLong(tamat))}. Surat peringatan dijana ${esc(fmtShort(d0))}.</div></a>`;
-    }
     const edit = canEdit();
     return `<div class="page">
       ${state.offline ? `<div class="offline">Luar talian. Data dikemas kini ${esc(timeAgo(state.loadedAt))}.</div>` : ''}
@@ -73,7 +64,6 @@ export default {
           <span><span class="sub">${esc(`${dayName(today())}, ${fmtLong(today())}`)}</span>
           <span class="hello">${state.ketua ? 'APP Monitoring Permit' : `${esc(greet())}${first ? `, ${esc(first)}` : ''}`}</span></span>
         </a>
-        ${state.ketua ? '' : `<a class="icon-btn" href="#/surat" aria-label="Surat perlu dijana: ${due}">${I.bell}${due ? '<span class="dot"></span>' : ''}</a>`}
       </div>
 
       ${installBanner()}
@@ -96,16 +86,14 @@ export default {
         <a href="#/cari"><span class="q-ic">${I.search}</span>Cari</a>
         ${edit ? `<a href="#/tambah"><span class="q-ic">${I.plus}</span>Tambah</a>
         <a href="#/ulang"><span class="q-ic v">${I.copy}</span>Ulang</a>` : `<a href="#/hasil"><span class="q-ic">${I.chart}</span>Hasil</a>`}
-        ${state.ketua ? `<a href="#/cari?status=perhatian"><span class="q-ic v">${I.alert}</span>Perhatian</a>
-        <a href="#/profil"><span class="q-ic v">${I.user}</span>Profil</a>`
-    : `<a href="#/surat" class="q-badge-wrap"><span class="q-ic v">${I.mail}</span>Surat${due ? `<span class="q-badge">${due}</span>` : ''}</a>`}
+        <a href="#/cari?status=perhatian"><span class="q-ic v">${I.alert}</span>Perhatian</a>
+        ${edit ? '' : `<a href="#/profil"><span class="q-ic v">${I.user}</span>Profil</a>`}
       </div>
 
       <section class="card">
         <div class="card-h"><h2 class="h2">Perlu perhatian</h2>${list.length ? `<a href="#/cari?status=perhatian" class="small">Lihat semua (${list.length})</a>` : ''}</div>
         ${list.length ? `<div class="att">${list.slice(0, 4).map(perhatianRow).join('<div class="sep"></div>')}</div>` : '<div class="sub">Tiada permit yang perlu perhatian. Semua masih sah.</div>'}
       </section>
-      ${banner}
     </div>`;
   },
 };

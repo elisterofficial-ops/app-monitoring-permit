@@ -283,7 +283,7 @@ export default {
         <div class="fld" id="tamat-fld"><label class="lbl" for="f-tamat"><span id="tamat-l">Tarikh tamat</span>${tag('tamat')}</label>
           <input id="f-tamat" class="inp${mark('tamat')}" data-k="tamat" type="date" value="${esc(isoDate(f.tamat))}">${diffHint('tamat')}</div>
       </div>
-      <p class="sub" id="sekali-note" hidden>Sekali bayar: tiada tarikh tamat dan tiada surat peringatan.</p>
+      <p class="sub" id="sekali-note" hidden>Sekali bayar: tiada tarikh tamat.</p>
       <div class="chips" id="per-chips" aria-label="Tempoh cepat">
         <button type="button" class="chip" data-per="1d">1 hari</button>
         <button type="button" class="chip" data-per="7d">1 minggu</button>
@@ -376,7 +376,7 @@ export default {
       $('#tamat-fld').hidden = sekali;
       $('#per-chips').hidden = sekali;
       $('#sekali-note').hidden = !sekali;
-      $('#sekali-note').textContent = rekod ? 'Rekod sahaja: tiada tarikh tamat dan tiada surat peringatan.' : 'Sekali bayar: tiada tarikh tamat dan tiada surat peringatan.';
+      $('#sekali-note').textContent = rekod ? 'Rekod sahaja: tiada tarikh tamat.' : 'Sekali bayar: tiada tarikh tamat.';
       $('.seg').hidden = rekod;
       el.querySelector('label[for="f-mula"]').firstChild.textContent = rekod ? 'Tarikh' : 'Tarikh mula';
       el.querySelectorAll('[data-tempoh]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tempoh === f.tempoh)));

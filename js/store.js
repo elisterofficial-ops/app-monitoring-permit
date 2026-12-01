@@ -1,6 +1,6 @@
-// Data app: baca dari Google Sheet (DAFTAR, TETAPAN, SURAT), kira ringkasan, dan tulis rekod.
+// Data app: baca dari Google Sheet (DAFTAR dan TETAPAN), kira ringkasan, dan tulis rekod.
 // Lajur dikenal pasti ikut tajuk, jadi susunan lajur dalam Sheet boleh berubah.
-import { sheets, drive, docs } from './google.js';
+import { sheets, drive } from './google.js';
 import {
   toDate, numOrNull, str, today, addDays, addMonths, diffDays, fmtLong, dayName, norm, isoDate, toNum, driveId,
 } from './util.js';
@@ -9,7 +9,6 @@ import { ambilDataKetua } from './ketua.js';
 
 const DAFTAR = 'DAFTAR';
 const TETAPAN = 'TETAPAN';
-const SURAT = 'SURAT';
 
 export const state = {
   demo: false,
@@ -27,7 +26,6 @@ export const state = {
   byId: new Map(),
   renewals: new Map(),
   tetapan: { jenis: [], kawasan: [], settings: [], units: [], users: [] },
-  surat: [],
   loadedAt: 0,
   offline: false,
 };
@@ -94,18 +92,6 @@ const TCOLS = {
   email: ['Emel Pengguna APP', 'Emel Pengguna'],
   namaPengguna: ['Nama'],
   peranan: ['Peranan'],
-};
-
-const SCOLS = {
-  tarikh: ['Tarikh Dijana'],
-  id: ['ID Rekod'],
-  nama: ['Nama Premis'],
-  jenis: ['Jenis Permit'],
-  tamat: ['Tarikh Tamat'],
-  ruj: ['Ruj. Kami'],
-  doc: ['Pautan Surat'],
-  pdf: ['Pautan PDF'],
-  oleh: ['Dijana Oleh'],
 };
 
 const hnorm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -200,7 +186,6 @@ function ingest(d, t, s) {
   }
   state.cols = c;
   parseTetapan(t);
-  parseSurat(s);
   const recs = [];
   for (let i = 1; i < d.length; i++) {
     const r = parseRecord(d[i] || [], i, c);
@@ -243,22 +228,6 @@ function parseTetapan(t) {
     if (e.includes('@')) out.users.push({ email: e.toLowerCase(), nama: str(g(row, 'namaPengguna')), peranan: str(g(row, 'peranan')).toUpperCase() });
   }
   state.tetapan = out;
-}
-
-function parseSurat(s) {
-  const c = mapHeaders(s[0], SCOLS);
-  state.scols = c;
-  const g = (row, k) => (c[k] != null ? row[c[k]] : '');
-  state.surat = [];
-  for (let i = 1; i < s.length; i++) {
-    const row = s[i] || [];
-    const id = str(g(row, 'id')).toUpperCase();
-    if (!id) continue;
-    state.surat.push({
-      tarikh: toDate(g(row, 'tarikh')), id, nama: str(g(row, 'nama')), jenis: str(g(row, 'jenis')),
-      tamat: toDate(g(row, 'tamat')), ruj: str(g(row, 'ruj')), doc: str(g(row, 'doc')), pdf: str(g(row, 'pdf')), oleh: str(g(row, 'oleh')),
-    });
-  }
 }
 
 export function setting(key) {
@@ -317,7 +286,7 @@ export function loadCache() {
   }
 }
 
-// Pautan ketua: data lihat sahaja dari skrip Google. Surat tidak dihantar.
+// Pautan ketua: data lihat sahaja dari skrip Google.
 async function loadKetua() {
   const j = await ambilDataKetua(state.ketua);
   const raw = { d: j.d, t: j.t, s: [], user: { email: '', name: 'Paparan lihat sahaja', photo: '' }, ownerEmail: '', title: j.title || '', loadedAt: Date.now() };
@@ -337,7 +306,6 @@ export async function load() {
     throw new Error('Google Sheet ini tiada tab DAFTAR dan TETAPAN. Semak pautan Sheet.');
   }
   const ranges = [`${DAFTAR}!A1:AZ`, `${TETAPAN}!A1:Z`];
-  if (titles.includes(SURAT)) ranges.push(`${SURAT}!A1:L`);
   const needUser = !state.user;
   const [vals, about, file] = await Promise.all([
     sheets.batchGet(id, ranges),
@@ -488,101 +456,6 @@ export function anggaran(f) {
     ket = `${qty} ${unitQ} × RM${kadar}`;
   }
   return { total, ket };
-}
-
-// ---------- Surat ----------
-
-export const suratFor = (id) => state.surat.filter((s) => s.id === id);
-
-export function suratDue() {
-  return state.records
-    .filter((r) => r.tempoh === 'TAHUNAN' && r.status === 'AKAN TAMAT' && !state.surat.some((s) => s.id === r.id))
-    .sort((a, b) => (a.baki ?? 0) - (b.baki ?? 0));
-}
-
-// Permit tahunan yang tarikhnya sudah lepas: surat guna templat kedua ("telah tamat tempoh") dengan tarikh akhir sendiri.
-export const suratLewat = (r) => r.tempoh === 'TAHUNAN' && r.baki != null && r.baki < 0;
-
-// Sudah tamat, belum diperbaharui, dan belum ada surat sejak tarikh tamat. Yang baru tamat di atas.
-export function suratTamat() {
-  return state.records
-    .filter((r) => r.tempoh === 'TAHUNAN' && r.status === 'TAMAT' && r.tamat
-      && !state.surat.some((s) => s.id === r.id && s.tarikh && s.tarikh > r.tamat))
-    .sort((a, b) => b.tamat - a.tamat);
-}
-
-export function suratUpcoming(days = 90) {
-  const w = warnDays();
-  return state.records
-    .filter((r) => r.tempoh === 'TAHUNAN' && r.status === 'SAH' && r.baki != null && r.baki > w && r.baki <= days)
-    .map((r) => ({ r, tarikhSurat: addDays(r.tamat, -w) }))
-    .sort((a, b) => a.tarikhSurat - b.tarikhSurat);
-}
-
-export function missingForSurat(r) {
-  const m = [];
-  if (!r.pengurus) m.push('Nama pengurus premis');
-  if (!r.alamat) m.push('Alamat');
-  if (!r.noPermit) m.push('No. permit');
-  if (!r.kawasan && !r.kedudukan) m.push('Kawasan');
-  if (!r.tamat) m.push('Tarikh tamat');
-  return m;
-}
-
-// Ruang yang boleh dibiarkan bertitik dalam surat, untuk diisi tangan atau dalam Docs.
-const BOLEH_KOSONG = ['NAMA_PENGURUS', 'ALAMAT_1', 'NO_PERMIT', 'KAWASAN'];
-const TITIK = '.'.repeat(30);
-
-export function splitAlamat(a) {
-  const s = String(a || '').trim();
-  if (!s) return ['', ''];
-  const lines = s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-  if (lines.length > 1) return [lines[0], lines.slice(1).join(', ')];
-  const parts = s.split(',').map((x) => x.trim()).filter(Boolean);
-  if (parts.length >= 3) return [parts.slice(0, -2).join(', ') + ',', parts.slice(-2).join(', ')];
-  return [s, ''];
-}
-
-export function namaSurat(jenis) {
-  const info = jenisInfo(jenis);
-  if (info && info.namaSurat) return info.namaSurat.toUpperCase();
-  const j = String(jenis || '').toUpperCase();
-  return j.startsWith('LESEN') || j.startsWith('PERMIT') ? j : `PERMIT ${j}`;
-}
-
-export function suratValues(r, ruj) {
-  const t = today();
-  const nama = namaSurat(r.jenis);
-  const akhir = addDays(t, toNum(setting('tempoh jawab')) || 14);
-  const [a1, a2] = splitAlamat(r.alamat);
-  return {
-    RUJ_KAMI: ruj || '',
-    TARIKH_SURAT: fmtLong(t),
-    NAMA_PENGURUS: String(r.pengurus || '').toUpperCase(),
-    NAMA_PREMIS: r.nama,
-    ALAMAT_1: a1,
-    ALAMAT_2: a2,
-    JENIS_PERMIT: nama,
-    TAHUN: r.tamat ? String(addDays(r.tamat, 1).getUTCFullYear()) : '',
-    NAMA_PERMIT: nama.toLowerCase(),
-    KAWASAN: r.kawasan || r.kedudukan,
-    NO_PERMIT: r.noPermit,
-    TARIKH_TAMAT: fmtLong(r.tamat),
-    HARI_TAMAT: dayName(r.tamat),
-    TARIKH_AKHIR: fmtLong(akhir),
-    HARI_AKHIR: dayName(akhir),
-    NAMA_PENANDATANGAN: str(setting('penandatangan surat')).toUpperCase(),
-    JAWATAN_PENANDATANGAN: str(setting('jawatan')),
-  };
-}
-
-export function nextRuj() {
-  const last = [...state.surat].sort((a, b) => (b.tarikh || 0) - (a.tarikh || 0))[0];
-  let prev = last ? last.ruj : '';
-  if (!prev) { try { prev = localStorage.getItem('amp-ruj') || ''; } catch {} }
-  if (!prev) return '';
-  const m = prev.match(/^(.*\()(\d+)(\)\s*)$/);
-  return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : prev;
 }
 
 // ---------- Tulis ----------
@@ -788,54 +661,6 @@ export async function ocrText(blob, kind = 'permit') {
 
 export async function ocrPermit(blob) {
   return permitNumbers(await ocrText(blob, 'permit'));
-}
-
-export async function janaSurat(r, ruj) {
-  const lewat = suratLewat(r);
-  const nama = `${lewat ? 'Surat permit tamat' : 'Surat peringatan'} ${r.id} ${r.nama}`.slice(0, 120);
-  if (state.demo) {
-    state.surat.push({ tarikh: today(), id: r.id, nama: r.nama, jenis: r.jenis, tamat: r.tamat, ruj, doc: '#', pdf: '#', oleh: state.user.email });
-    return { doc: '#', pdf: '#', pdfBlob: null, nama };
-  }
-  const tpl = str(setting(lewat ? 'template permit tamat' : 'template surat'));
-  if (!tpl) throw new Error(`ID templat surat belum diisi dalam TETAPAN ("${lewat ? 'Template permit tamat (ID)' : 'Template surat (ID)'}").`);
-  const parent = await folder('folder surat', 'APP Monitoring Permit - Surat');
-  const copy = await drive.copy(tpl, nama, parent);
-  const vals = suratValues(r, ruj);
-  for (const k of BOLEH_KOSONG) if (!vals[k]) vals[k] = TITIK;
-  const requests = [];
-  for (const [k, v] of Object.entries(vals)) {
-    for (const t of new Set([`{{${k}}}`, `{{${k.replace(/_/g, '\\_')}}}`])) {
-      requests.push({ replaceAllText: { containsText: { text: t, matchCase: true }, replaceText: v || '' } });
-    }
-  }
-  await docs.batchUpdate(copy.id, requests);
-  const pdfBlob = await drive.exportFile(copy.id, 'application/pdf');
-  const pdf = await drive.upload(pdfBlob, { name: `${nama}.pdf`, parents: [parent], mimeType: 'application/pdf' });
-  await ensureSuratTab();
-  await sheets.append(state.sheetId, `${SURAT}!A:I`, [[
-    isoDate(today()), r.id, encodeCell(r.nama), encodeCell(r.jenis), isoDate(r.tamat), encodeCell(ruj), copy.webViewLink, pdf.webViewLink, state.user.email,
-  ]]);
-  try { localStorage.setItem('amp-ruj', ruj); } catch {}
-  await load();
-  return { doc: copy.webViewLink, pdf: pdf.webViewLink, pdfBlob, nama };
-}
-
-async function ensureSuratTab() {
-  const titles = state.meta.sheets.map((x) => x.properties.title);
-  if (titles.includes(SURAT)) return;
-  await sheets.batchUpdate(state.sheetId, [{ addSheet: { properties: { title: SURAT } } }]);
-  await sheets.batchValues(state.sheetId, [{
-    range: `${SURAT}!A1:I1`,
-    values: [['Tarikh Dijana', 'ID Rekod', 'Nama Premis', 'Jenis Permit', 'Tarikh Tamat', 'Ruj. Kami', 'Pautan Surat', 'Pautan PDF', 'Dijana Oleh']],
-  }]);
-  state.meta = await sheets.meta(state.sheetId);
-}
-
-export async function pdfBlobFromLink(link) {
-  const id = driveId(link);
-  if (!id) throw new Error('Pautan PDF tidak sah.');
-  return drive.download(id);
 }
 
 export { addMonths };

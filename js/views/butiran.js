@@ -1,6 +1,6 @@
 import { I } from '../icons.js';
 import { esc, fmtDate, fmtLong, fmtRM, dayName, today, diffDays, scase, tcase, waNumber, mapsUrl, BULAN, tempohLabel } from '../util.js';
-import { state, chain, canEdit, updateRecord, missingForSurat, suratFor, uploadPhoto, compressImage } from '../store.js';
+import { state, chain, canEdit, updateRecord, uploadPhoto, compressImage } from '../store.js';
 import { header, badge, empty, toast, busy, pickFile, getLocation } from '../ui.js';
 import { scanPermit, confirmNumber } from './scan.js';
 
@@ -75,15 +75,12 @@ export default {
     if (!r) return `<div class="page">${header('Butiran permit', { back: '#/cari' })}${empty('Rekod tidak dijumpai', 'Mungkin ID rekod telah ditukar dalam Sheet.')}</div>`;
     const edit = canEdit();
     const { prev, next } = chain(r);
-    const missing = r.tempoh === 'TAHUNAN' ? missingForSurat(r) : [];
-    const letters = suratFor(r.id);
     const bayar = r.dibayar != null
       ? `<b class="mono">${esc(fmtRM(r.dibayar))}</b>${r.tarikhBayar ? ` · ${BULAN[r.tarikhBayar.getUTCMonth()].slice(0, 3)} ${r.tarikhBayar.getUTCFullYear()}` : ''}`
       : '<span class="muted">Belum diisi</span>';
     const jumlah = r.jumlah != null ? `<b class="mono">${esc(fmtRM(r.jumlah))}</b>` : `<span class="muted">Kadar ${esc(scase(r.jenis))} belum ditetapkan</span>`;
     const actions = [];
     if (edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD') actions.push(`<a class="act primary" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui</a>`);
-    if (!state.ketua && r.tempoh === 'TAHUNAN' && r.status !== 'REKOD') actions.push(`<a class="act violet" href="#/surat?id=${encodeURIComponent(r.id)}">${I.mail}Surat</a>`);
     actions.push(`<a class="act green" href="https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
     if (r.koordinat) actions.push(`<a class="act" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Peta</a>`);
     else if (edit) actions.push(`<button type="button" class="act" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
@@ -116,14 +113,6 @@ export default {
       </section>
 
       <div class="files">${fileBtn(r.permitAsal, 'Permit asal', 'permit')}${fileBtn(r.gambarLokasi, 'Gambar lokasi', 'gambar')}</div>
-
-      ${missing.length && edit ? `<section class="note warn">
-        <div class="note-t">${I.alert}Lengkapkan untuk surat peringatan</div>
-        <div class="sub2">${esc(missing.join(', '))} belum diisi. Ambil dari borang permohonan.</div>
-        <a class="btn amber sm" href="#/sunting/${encodeURIComponent(r.id)}">Lengkapkan maklumat</a>
-      </section>` : ''}
-
-      ${letters.length ? `<section class="card"><h2 class="h2">Surat peringatan</h2>${letters.map((s) => `<div class="drow"><span class="dl">${esc(fmtDate(s.tarikh))}</span><span class="dv">${esc(s.ruj || '-')} ${s.pdf ? `· <a href="${esc(s.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</span></div>`).join('')}</section>` : ''}
 
       <section class="card">
         <h2 class="h2">Sejarah</h2>

@@ -1,10 +1,10 @@
 # APP Monitoring Permit
 
-App telefon (PWA) untuk Bahagian Penguatkuasa memantau permit: hasil kutipan ikut unit dan bulan, carian permit, butiran permit dengan peta dan WhatsApp, tambah, ulang dan baharui permit, imbas nombor permit dari gambar, dan surat peringatan pembaharuan 30 hari sebelum tamat.
+App telefon (PWA) untuk Bahagian Penguatkuasa memantau permit: hasil kutipan ikut unit dan bulan, carian permit, butiran permit dengan peta dan WhatsApp, tambah, ulang dan baharui permit, dan imbas nombor permit dari gambar. Permit yang akan tamat dan sudah tamat disenaraikan dalam Perlu perhatian.
 
 ## Di mana data disimpan
 
-Repo ini hanya mengandungi kod. **Tiada data permit di sini.** Semua rekod kekal dalam Google Sheet jabatan (tab DAFTAR, TETAPAN dan SURAT). Gambar dan surat disimpan dalam Google Drive pemilik Sheet. App membaca dan menulis terus ke Google menggunakan akaun Google pengguna sendiri, jadi hanya orang yang Sheet dikongsikan dengannya boleh melihat data.
+Repo ini hanya mengandungi kod. **Tiada data permit di sini.** Semua rekod kekal dalam Google Sheet jabatan (tab DAFTAR dan TETAPAN). Gambar disimpan dalam Google Drive pemilik Sheet. App membaca dan menulis terus ke Google menggunakan akaun Google pengguna sendiri, jadi hanya orang yang Sheet dikongsikan dengannya boleh melihat data.
 
 ID Google Sheet juga tidak disimpan dalam kod. Ia dimasukkan sekali pada setiap telefon, sama ada ditampal di skrin log masuk atau melalui pautan `…/?sheet=<ID Sheet>` yang dikongsi oleh admin.
 
@@ -13,7 +13,7 @@ ID Google Sheet juga tidak disimpan dalam kod. Ia dimasukkan sekali pada setiap 
 Peranan diambil dari tab TETAPAN (lajur Emel Pengguna APP, Nama dan Peranan):
 
 - **ADMIN**: semua fungsi. Pemilik Sheet sentiasa ADMIN.
-- **FOCAL PERSON**: tambah, sunting, imbas dan jana surat.
+- **FOCAL PERSON**: tambah, sunting dan imbas.
 - **KETUA**: lihat sahaja.
 
 Jika senarai emel kosong, semua orang yang ada akses ke Sheet dikira ADMIN.
