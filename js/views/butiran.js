@@ -1,8 +1,8 @@
 // Butiran permit: nama, status yang jelas, maklumat penting dan butang besar.
 import { I } from '../icons.js';
 import { esc, fmtDate, fmtLong, fmtMed, fmtRM, dayName, scase, tcase, waNumber, mapsUrl, BULAN, tempohLabel, STATUS } from '../util.js';
-import { state, chain, canEdit, updateRecord, uploadPhoto, compressImage } from '../store.js';
-import { header, empty, toast, busy, pickFile, getLocation } from '../ui.js';
+import { state, chain, canEdit, updateRecord, deleteRecord, uploadPhoto, compressImage } from '../store.js';
+import { header, empty, toast, busy, pickFile, getLocation, openSheet } from '../ui.js';
 import { scanPermit, confirmNumber } from './scan.js';
 
 const clsOf = (s) => ({ 'SAH': 'ok', 'AKAN TAMAT': 'warn', 'TAMAT': 'bad' }[s] || 'mute');
@@ -57,6 +57,21 @@ function band(r) {
     s = 'Tarikh tamat belum diisi dalam rekod.';
   }
   return `<div class="band ${clsOf(r.status)}"><span class="band-t">${esc(t)}</span>${s ? `<span class="band-s">${s}</span>` : ''}</div>`;
+}
+
+// Pengesahan sebelum memadam: nyatakan apa yang hilang dan bahawa ia tidak boleh dibatalkan dalam app.
+function sahkanPadam(r) {
+  const refs = state.records.filter((x) => x.idLama === r.id).map((x) => x.id);
+  return new Promise((resolve) => {
+    let ok = false;
+    const close = openSheet(`<h2 class="h2">Padam rekod ini?</h2>
+      <p class="sub2" style="margin:0"><b>${esc(r.id)}</b> · ${esc(r.nama)}</p>
+      <p class="sub" style="margin:0">Rekod dibuang dari DAFTAR${r.dibayar ? ` dan kutipan berkurang ${esc(fmtRM(r.dibayar))}` : ''}.${refs.length ? ` Pautan pembaharuan dalam ${esc(refs.join(', '))} juga dibuang.` : ''} Tindakan ini tidak boleh dibatalkan dalam app.</p>
+      <button type="button" class="btn big" id="p-ok" style="background:var(--rose);color:#1f0a0a">${I.trash}Padam</button>
+      <button type="button" class="btn ghost wide" data-close>Batal</button>`, (sheet) => {
+      sheet.querySelector('#p-ok').addEventListener('click', () => { ok = true; close(); });
+    }, () => resolve(ok));
+  });
 }
 
 function histItem(x) {
@@ -128,6 +143,8 @@ export default {
         ${next.length ? `<h2 class="h2">Permit lebih baharu</h2>${next.reverse().map(histItem).join('')}` : ''}
         ${prev.length ? `<h2 class="h2">Permit terdahulu</h2>${prev.map(histItem).join('')}` : ''}
       </section>` : ''}
+
+      ${edit ? `<button type="button" class="btn ghost danger wide" data-act="padam" style="margin-top:8px">${I.trash}Padam rekod</button>` : ''}
     </div>`;
   },
   bind(el, ctx) {
@@ -153,6 +170,13 @@ export default {
           if (num) changes.noPermit = num;
           await ctx.withAuth(() => updateRecord(r.id, changes));
           toast(num ? `No. permit ${num} disimpan.` : 'Gambar permit disimpan.', 'ok');
+          ctx.rerender();
+        } else if (act === 'padam') {
+          if (!(await sahkanPadam(r))) return;
+          busy(b, true, 'Memadam…');
+          await ctx.withAuth(() => deleteRecord(r.id));
+          toast(`Rekod ${r.id} dipadam.`, 'ok');
+          history.replaceState(null, '', '#/cari');
           ctx.rerender();
         } else if (act === 'permit' || act === 'gambar') {
           const file = await pickFile();

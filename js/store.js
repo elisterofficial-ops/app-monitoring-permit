@@ -537,6 +537,54 @@ export async function updateRecord(id, changes) {
   await load();
 }
 
+// Padam rekod. Pemilik Sheet membuang baris itu terus. Focal person tidak boleh membuang baris (lajur automatik
+// DAFTAR dikunci kepada pemilik), jadi butiran rekod dikosongkan dan baris kosong ditinggalkan.
+// Rekod lain yang menunjuk rekod ini sebagai "ID Rekod Terdahulu" dibuang pautannya.
+const isOwner = () => !!(state.user && state.user.email && state.ownerEmail
+  && state.user.email.toLowerCase() === state.ownerEmail.toLowerCase());
+
+export async function deleteRecord(id) {
+  const refs = state.records.filter((x) => x.idLama === id).map((x) => x.id);
+  if (state.demo) {
+    const d = state._demoRaw.d;
+    const iId = d[0].indexOf('ID Rekod');
+    const iLama = d[0].indexOf('ID Rekod Terdahulu');
+    state._demoRaw.d = d.filter((row, n) => n === 0 || String(row[iId] || '').toUpperCase() !== id);
+    if (iLama >= 0) for (const row of state._demoRaw.d) if (String(row[iLama] || '').toUpperCase() === id) row[iLama] = '';
+    applyRaw({ ...state._demoRaw, loadedAt: Date.now() });
+    return { refs, cleared: false };
+  }
+  const ids = await freshIds();
+  const idx = ids.indexOf(id);
+  if (idx < 1) throw new Error(`Rekod ${id} tidak dijumpai dalam DAFTAR.`);
+  const cLama = state.cols.idLama;
+  const pautan = [];
+  if (cLama != null) {
+    for (const ref of refs) {
+      const i = ids.indexOf(ref);
+      if (i > 0) pautan.push({ range: `${DAFTAR}!${colLetter(cLama)}${i + 1}`, values: [['']] });
+    }
+  }
+  if (pautan.length) await sheets.batchValues(state.sheetId, pautan);
+  let cleared = !isOwner();
+  if (!cleared) {
+    const meta = state.meta || await sheets.meta(state.sheetId);
+    const sh = meta.sheets.find((x) => x.properties.title === DAFTAR);
+    try {
+      await sheets.batchUpdate(state.sheetId, [{ deleteDimension: { range: { sheetId: sh.properties.sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } } }]);
+    } catch (e) {
+      if (!e.status || e.status >= 500) throw e;
+      cleared = true;
+    }
+  }
+  if (cleared) {
+    const n = Math.max(...INPUT_KEYS.map((k) => state.cols[k]).filter((x) => x != null)) + 1;
+    await sheets.batchValues(state.sheetId, [{ range: `${DAFTAR}!A${idx + 1}:${colLetter(n - 1)}${idx + 1}`, values: [new Array(n).fill('')] }]);
+  }
+  await load();
+  return { refs, cleared };
+}
+
 function blankRecord() {
   const r = {};
   for (const k of Object.keys(COLS)) r[k] = DATE_KEYS.has(k) || NUM_KEYS.has(k) ? null : '';

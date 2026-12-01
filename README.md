@@ -13,7 +13,7 @@ ID Google Sheet juga tidak disimpan dalam kod. Ia dimasukkan sekali pada setiap 
 Peranan diambil dari tab TETAPAN (lajur Emel Pengguna APP, Nama dan Peranan):
 
 - **ADMIN**: semua fungsi. Pemilik Sheet sentiasa ADMIN.
-- **FOCAL PERSON**: tambah, sunting dan imbas.
+- **FOCAL PERSON**: tambah, sunting, imbas dan padam rekod.
 - **KETUA**: lihat sahaja.
 
 Jika senarai emel kosong, semua orang yang ada akses ke Sheet dikira ADMIN.
