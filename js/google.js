@@ -122,6 +122,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
 export const sheets = {
   meta: (id) => api(`${SHEETS}/${id}`, { query: { fields: 'properties(title,locale),sheets.properties(sheetId,title)' } }),
+  grid: (id) => api(`${SHEETS}/${id}`, { query: { fields: 'sheets.properties(sheetId,title,gridProperties(rowCount))' } }),
   batchGet(id, ranges) {
     const q = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER', majorDimension: 'ROWS' });
     ranges.forEach((r) => q.append('ranges', r));

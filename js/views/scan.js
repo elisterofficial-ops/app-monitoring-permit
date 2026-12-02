@@ -22,11 +22,17 @@ export async function imbasPermit({ capture = true, step = () => {} } = {}) {
   if (!file) return null;
   step('Menyediakan gambar…');
   const blob = await compressImage(file, IMBAS_MAX, IMBAS_Q);
+  const d = drafDari(blob);
+  draft.v = d;
+  return d;
+}
+
+// Draf imbasan dari gambar yang sudah dimampatkan. Bacaan teks bermula serta-merta dalam d.baca.
+function drafDari(blob) {
   const d = {
     fields: {}, calon: [], info: {}, text: '', keys: [], match: null, permitAsal: '', siap: false, ralat: null,
     blob, thumb: URL.createObjectURL(blob), t0: Date.now(), masa: {}, simpan: null,
   };
-  draft.v = d;
   d.baca = (async () => {
     const t = Date.now();
     try { d.text = await ocrText(blob, 'permit'); } catch (e) { d.ralat = e; d.text = ''; }
@@ -44,6 +50,76 @@ export async function imbasPermit({ capture = true, step = () => {} } = {}) {
     return d;
   })();
   return d;
+}
+
+// ---------- Imbas berkelompok ----------
+// Banyak gambar permit sekaligus. Teks dibaca satu demi satu di belakang; setiap gambar kemudian dibuka
+// dalam borang untuk disemak dan disimpan. Senarai kekal selagi app dibuka.
+export const kelompok = { items: [], jalan: false, dengar: null };
+const ubah = () => { if (kelompok.dengar) kelompok.dengar(); };
+let kiraK = 0;
+
+export function tambahKelompok(files) {
+  for (const file of files) kelompok.items.push({ k: `k${++kiraK}`, file, nama: file.name || '', status: 'menunggu', d: null, ralat: '', idBaru: '' });
+  ubah();
+  jalankanKelompok();
+}
+
+export async function jalankanKelompok() {
+  if (kelompok.jalan) return;
+  kelompok.jalan = true;
+  try {
+    for (;;) {
+      const it = kelompok.items.find((x) => x.status === 'menunggu');
+      if (!it) break;
+      it.status = 'membaca';
+      it.ralat = '';
+      ubah();
+      try {
+        if (!it.d) {
+          const blob = await compressImage(it.file, IMBAS_MAX, IMBAS_Q);
+          it.d = drafDari(blob);
+          it.d.kelompok = it;
+          it.file = null;
+        } else if (it.d.ralat) {
+          // Cuba lagi selepas ralat: baca semula dari gambar yang sama.
+          const lama = it.d;
+          it.d = drafDari(lama.blob);
+          it.d.kelompok = it;
+          URL.revokeObjectURL(lama.thumb);
+        }
+        await it.d.baca;
+        if (it.d.ralat) {
+          it.status = 'ralat';
+          it.ralat = it.d.ralat instanceof AuthError ? 'Sesi log masuk tamat.' : it.d.ralat.message || 'Teks tidak dapat dibaca.';
+          if (it.d.ralat instanceof AuthError) break;
+        } else it.status = 'sedia';
+      } catch (e) {
+        it.status = 'ralat';
+        it.ralat = e.message || 'Gambar tidak dapat dibaca.';
+      }
+      ubah();
+    }
+  } finally {
+    kelompok.jalan = false;
+    ubah();
+  }
+}
+
+export function buangKelompok(k) {
+  const i = kelompok.items.findIndex((x) => x.k === k);
+  if (i < 0) return;
+  const [it] = kelompok.items.splice(i, 1);
+  if (it.d && it.d.thumb) URL.revokeObjectURL(it.d.thumb);
+  ubah();
+}
+
+// Selepas borang disimpan: tanda gambar dalam senarai sebagai sudah disimpan.
+export function kelompokDisimpan(d, id) {
+  if (!d || !d.kelompok) return false;
+  d.kelompok.status = 'disimpan';
+  d.kelompok.idBaru = id;
+  return true;
 }
 
 // Muat naik gambar imbasan sebagai Permit Asal (di belakang). Boleh dipanggil semula jika gagal.

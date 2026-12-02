@@ -772,6 +772,46 @@ td[data-edit] { cursor: cell; }
 }
 .form-main, .form-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
+/* ---------- Fasa 3: Pemilik, Import Excel, Imbas berkelompok ---------- */
+.choice-sec { margin: 10px 0 0; font-size: 16px; color: var(--soft); }
+.pm-cad { display: flex; flex-direction: column; gap: 12px; }
+.pm-gs { display: flex; flex-direction: column; }
+.pm-g { border-top: 1px solid var(--line); padding: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+.pm-ahli { display: flex; flex-direction: column; gap: 8px; }
+.pm-a { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pm-a .cb { margin-top: 3px; flex: none; }
+.pm-am { display: flex; flex-direction: column; min-width: 0; }
+.pm-an { font-weight: 600; overflow-wrap: anywhere; }
+.pm-f { display: flex; flex-direction: column; gap: 6px; }
+.pm-f.pad { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.pm-tolak summary { cursor: pointer; font-weight: 600; color: var(--soft); padding: 4px 0; }
+.pm-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pm-kpis .kpi { padding: 12px 12px; }
+.pm-kpis .kpi:last-child { grid-column: 1 / -1; }
+.pm-kpis .kpi-n { font-size: 22px; }
+@media (min-width: 600px) { .pm-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pm-kpis .kpi:last-child { grid-column: auto; } }
+.pm-cols { display: flex; flex-direction: column; gap: 14px; }
+.pm-e .link { flex: none; }
+.pm-more { margin: 8px 16px 16px; width: auto; }
+.im-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.im-peta { border-top: 1px solid var(--line); padding-top: 12px; }
+.im-tbl td, .im-tbl th { white-space: nowrap; }
+.im-tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+.im-tbl tr.im-x td { color: var(--muted); }
+.kl-i { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.kl-i.dim { opacity: .65; }
+.kl-t { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; background: var(--line); }
+.kl-t0 { display: grid; place-items: center; color: var(--muted); }
+.kl-m { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kl-n { font-weight: 600; overflow-wrap: anywhere; }
+.kl-a { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+@media (min-width: 1024px) {
+  .pm-cols { display: grid; grid-template-columns: 380px minmax(0, 1fr); align-items: start; }
+  .pm-gs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .pm-g { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .pm-kpis .kpi-n { font-size: 28px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

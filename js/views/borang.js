@@ -8,7 +8,7 @@ import {
   compressImage, uploadPhoto,
 } from '../store.js';
 import { header, empty, stepper, toast, busy, pickFile, getLocation, openSheet } from '../ui.js';
-import { scanPermit, confirmNumber, draft, imbasPermit, imbasResit, askMatch, simpanGambar, tungguGambar } from './scan.js';
+import { scanPermit, confirmNumber, draft, imbasPermit, imbasResit, askMatch, simpanGambar, tungguGambar, kelompokDisimpan, kelompok } from './scan.js';
 import { sameName } from '../imbas.js';
 import { semakTarikh, calonBerganda, calonPembaharuan, NISBAH_MIN, NISBAH_MAX } from '../semak.js';
 import { AuthError } from '../google.js';
@@ -141,6 +141,17 @@ function chooser() {
       <span class="choice-t">Ulang permit</span>
       <span class="sub">Pemohon yang sama datang lagi: salin butiran permit terakhirnya.</span>
     </a>
+    <h2 class="h2 choice-sec">Banyak permit sekaligus</h2>
+    <a class="choice" href="#/kelompok">
+      <span class="choice-ic v">${I.image}</span>
+      <span class="choice-t">Imbas berkelompok${kelompok.items.length ? ` <span class="badge mute">${kelompok.items.filter((x) => x.status !== 'disimpan').length}</span>` : ''}</span>
+      <span class="sub">Pilih banyak gambar permit dari galeri. Teks dibaca satu demi satu, kemudian semak dan simpan setiap satu.</span>
+    </a>
+    <a class="choice" href="#/import">
+      <span class="choice-ic v">${I.sheet}</span>
+      <span class="choice-t">Import Excel</span>
+      <span class="sub">Fail Excel atau CSV dengan satu permit setiap baris. Lajur dipadankan, berganda dikesan sebelum import.</span>
+    </a>
   </div>`;
 }
 
@@ -252,6 +263,8 @@ export default {
     const d = (mode === 'tambah' && ctx.arg === 'imbas') || (mode === 'sunting' && ctx.q.has('imbas')) ? draft.v : null;
     const f = mode === 'tambah' ? blank() : mode === 'sunting' ? fromExisting(src) : fromRecord(src, mode);
     if (d && d.siap && mode === 'tambah') applyNew(f, d);
+    // Dari halaman Pemilik: "Permit baru untuk pemilik ini".
+    if (mode === 'tambah' && !d && ctx.q.get('nama')) f.nama = String(ctx.q.get('nama')).toUpperCase();
     if (d && d.siap && mode === 'sunting') applyMerge(f, d);
     ctx.form = f;
     const title = d && mode === 'sunting' ? 'Lengkapkan rekod' : { tambah: 'Tambah permit', ulang: 'Ulang permit', baharui: 'Baharui permit', sunting: 'Sunting rekod' }[mode];
@@ -263,7 +276,7 @@ export default {
     if (d) banner += `<div class="scanbar"><button type="button" class="scan-thumb" data-act="lihat"><img src="${esc(d.thumb)}" alt="Gambar permit yang diimbas"></button><div id="scan-msg">${scanMsg(d)}</div></div>`;
     const jenisList = state.tetapan.jenis.map((j) => j.jenis);
     const names = [...new Set(state.records.map((r) => r.nama))].sort();
-    const back = src ? `#/permit/${encodeURIComponent(src.id)}` : mode === 'tambah' ? '#/tambah' : '#/utama';
+    const back = d && d.kelompok ? '#/kelompok' : src ? `#/permit/${encodeURIComponent(src.id)}` : mode === 'tambah' ? '#/tambah' : '#/utama';
     return `<div class="page form-page">
       ${header(title, { back })}
       ${banner}
@@ -730,12 +743,12 @@ export default {
           await ctx.withAuth(() => updateRecord(src.id, changes));
           draft.v = null;
           toast(Object.keys(changes).length ? 'Perubahan disimpan.' : 'Tiada perubahan.', 'ok');
-          ctx.go(`#/permit/${encodeURIComponent(src.id)}`);
+          ctx.go(kelompokDisimpan(d, src.id) ? '#/kelompok' : `#/permit/${encodeURIComponent(src.id)}`);
         } else {
           const newId = await ctx.withAuth(() => addRecord(data));
           draft.v = null;
           toast(`Permit ${newId} disimpan.`, 'ok');
-          ctx.go(`#/permit/${encodeURIComponent(newId)}`);
+          ctx.go(kelompokDisimpan(d, newId) ? '#/kelompok' : `#/permit/${encodeURIComponent(newId)}`);
         }
       } catch (err) {
         busy(btn, false);

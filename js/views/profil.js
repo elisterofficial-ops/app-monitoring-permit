@@ -42,6 +42,8 @@ function kadUrus() {
       ${i('#/betul', 'Perlu dibetulkan', 'Bayaran pelik, rekod berganda, tarikh salah', n ? `<span class="badge warn">${n}</span>` : '')}
       ${i('#/tong', 'Tong sampah', 'Rekod yang dipadam, boleh dipulihkan 30 hari', state.tong.length ? `<span class="badge mute">${state.tong.length}</span>` : '')}
       ${i('#/log', 'Log aktiviti', 'Siapa tambah, sunting dan padam rekod')}
+      ${i('#/pemilik', 'Pemilik', 'Semua permit setiap pemohon, gabung ejaan nama')}
+      ${i('#/import', 'Import Excel', 'Tambah banyak permit dari fail Excel atau CSV')}
     </section>`;
 }
 

@@ -121,7 +121,8 @@ export async function bacaTab(key) {
 export async function buangBaris(key, pilih) {
   const t = TAB[key];
   if (state.demo) {
-    const v = demoX()[key] || [];
+    const v = demoX()[key];
+    if (!v) return 0;
     const buang = new Set(bacaBaris(key, v).filter(pilih).map((r) => r.row));
     demoX()[key] = v.filter((_, i) => !buang.has(i + 1));
     return buang.size;

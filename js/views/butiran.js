@@ -6,6 +6,7 @@ import { state, chain, canEdit, updateRecord, deleteRecord, uploadPhoto, compres
 import { header, empty, toast, busy, pickFile, getLocation, openSheet, jenisIcon, badge } from '../ui.js';
 import { scanPermit, confirmNumber } from './scan.js';
 import { sahkanPadam, toastPadam } from './padam.js';
+import { pemilikBagi, kumpulanPemilik, pautanPemilik } from '../pemilik.js';
 
 const clsOf = (s) => ({ 'SAH': 'ok', 'AKAN TAMAT': 'warn', 'TAMAT': 'bad' }[s] || 'mute');
 
@@ -95,6 +96,7 @@ export function detailBody(r, { link = pageLink, btnsFirst = false } = {}) {
   const edit = canEdit();
   const { prev, next } = chain(r);
   const serupa = namaSerupa(r);
+  const pm = kumpulanPemilik(pemilikBagi(r.nama));
   const unit = unitOf(r);
   const lokasi = [r.kawasan ? esc(tcase(r.kawasan)) : '', r.kedudukan ? `<span class="sub">${esc(r.kedudukan)}</span>` : ''].filter(Boolean).join('<br>');
   const tempoh = r.status === 'REKOD' || (r.tempoh === 'SEKALI BAYAR' && !r.tamat)
@@ -147,6 +149,8 @@ export function detailBody(r, { link = pageLink, btnsFirst = false } = {}) {
         <h2 class="h2">Permit lain atas nama serupa</h2>
         ${serupa.map((x) => serupaItem(x, link)).join('')}
       </section>` : ''}
+
+      ${pm && pm.rekod.length > 1 ? `<a class="link center" href="${pautanPemilik(pm.utama)}">${I.user}Semua permit pemilik ini (${pm.rekod.length})</a>` : ''}
 
       ${edit ? `<a class="link center" href="#/log?id=${encodeURIComponent(r.id)}">Log aktiviti rekod ini</a>
       <button type="button" class="btn ghost danger wide" data-act="padam">${I.trash}Padam rekod</button>` : ''}`;

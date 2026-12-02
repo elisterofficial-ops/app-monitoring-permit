@@ -639,6 +639,51 @@ export async function updateRecord(id, changes) {
   return updateMany([id], changes);
 }
 
+// Tambah banyak baris di bawah DAFTAR (contohnya dari import Excel). Grid dibesarkan jika baris tidak cukup.
+async function pastikanBaris(akhir) {
+  const g = await sheets.grid(state.sheetId);
+  const sh = (g.sheets || []).find((x) => x.properties.title === DAFTAR);
+  if (!sh) return;
+  const ada = sh.properties.gridProperties.rowCount;
+  if (akhir > ada) {
+    await sheets.batchUpdate(state.sheetId, [{ appendDimension: { sheetId: sh.properties.sheetId, dimension: 'ROWS', length: akhir - ada + 50 } }]);
+  }
+}
+
+export async function addMany(list, { tindakan = 'IMPORT', sumber = '' } = {}) {
+  if (!list.length) return [];
+  const ids = state.demo ? state.records.map((r) => r.id) : await freshIds();
+  const pakai = [...ids, ...idTong()];
+  const mula = ids.length + 1;
+  const ranges = [];
+  const out = [];
+  list.forEach((data, i) => {
+    const clean = {};
+    for (const k of INPUT_KEYS) if (data[k] != null && data[k] !== '') clean[k] = data[k];
+    const id = nextId(data.jenis, data.mula, pakai);
+    pakai.push(id);
+    clean.id = id;
+    if (state.demo) {
+      const row = new Array(state._demoRaw.d[0].length).fill('');
+      demoTulis(row, clean, true);
+      state._demoRaw.d.push(row);
+    } else ranges.push(...cellRanges(mula + i, clean));
+    out.push(id);
+  });
+  if (!state.demo) {
+    await pastikanBaris(mula + list.length);
+    for (let i = 0; i < ranges.length; i += 3000) await sheets.batchValues(state.sheetId, ranges.slice(i, i + 3000));
+  }
+  await catat(list.map((d, i) => ({
+    tindakan, id: out[i], butiran: [scase(d.jenis), d.nama || '', d.dibayar ? fmtRM(d.dibayar) : '', sumber].filter(Boolean).join(' · '),
+  })));
+  if (state.demo) demoMuat(); else await load();
+  return out;
+}
+
+// Muat semula selepas menulis tab tambahan (PEMILIK, SEMAKAN).
+export const muatSemula = () => (state.demo ? demoMuat() : load());
+
 // Padam rekod: rekod disalin ke Tong sampah dahulu, kemudian dibuang dari DAFTAR.
 // Pemilik Sheet membuang baris itu terus. Focal person tidak boleh membuang baris (lajur automatik DAFTAR
 // dikunci kepada pemilik), jadi butiran rekod dikosongkan dan baris kosong ditinggalkan.
