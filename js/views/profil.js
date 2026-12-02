@@ -43,6 +43,8 @@ function kadUrus() {
       ${i('#/tong', 'Tong sampah', 'Rekod yang dipadam, boleh dipulihkan 30 hari', state.tong.length ? `<span class="badge mute">${state.tong.length}</span>` : '')}
       ${i('#/log', 'Log aktiviti', 'Siapa tambah, sunting dan padam rekod')}
       ${i('#/import', 'Import Excel', 'Tambah banyak permit dari fail Excel atau CSV')}
+      ${i('#/kadar', 'Kadar dan jenis permit', 'Kadar, kod ID, jenis baharu dan kadar khemah')}
+      ${state.role === 'ADMIN' ? i('#/pengguna', 'Pengguna', 'Tambah focal person, kongsi Sheet dan kunci', `<span class="badge mute">${state.tetapan.users.length + 1}</span>`) : ''}
     </section>`;
 }
 

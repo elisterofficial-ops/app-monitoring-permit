@@ -137,6 +137,7 @@ export const sheets = {
       body: { values },
     }),
   batchUpdate: (id, requests) => api(`${SHEETS}/${id}:batchUpdate`, { method: 'POST', body: { requests } }),
+  protections: (id) => api(`${SHEETS}/${id}`, { query: { fields: 'sheets(properties(sheetId,title),protectedRanges)' } }),
 };
 
 export const drive = {
@@ -165,5 +166,19 @@ export const drive = {
     return res.blob();
   },
   trash: (id) => api(`${DRIVE}/files/${id}`, { method: 'PATCH', query: { supportsAllDrives: 'true' }, body: { trashed: true } }),
+  // Akses fail (pemilik sahaja boleh senarai dan ubah): role 'writer' atau 'reader'.
+  async permissions(id) {
+    const r = await api(`${DRIVE}/files/${id}/permissions`, { query: { fields: 'permissions(id,type,role,emailAddress)', supportsAllDrives: 'true', pageSize: '100' } });
+    return (r && r.permissions) || [];
+  },
+  share: (id, email, role, { notify = true, message = '' } = {}) =>
+    api(`${DRIVE}/files/${id}/permissions`, {
+      method: 'POST',
+      query: { sendNotificationEmail: String(notify), supportsAllDrives: 'true', fields: 'id,role,emailAddress', ...(notify && message ? { emailMessage: message } : {}) },
+      body: { type: 'user', role, emailAddress: email },
+    }),
+  setRole: (id, permId, role) =>
+    api(`${DRIVE}/files/${id}/permissions/${permId}`, { method: 'PATCH', query: { supportsAllDrives: 'true', fields: 'id,role' }, body: { role } }),
+  unshare: (id, permId) => api(`${DRIVE}/files/${id}/permissions/${permId}`, { method: 'DELETE', query: { supportsAllDrives: 'true' } }),
 };
 

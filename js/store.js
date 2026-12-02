@@ -222,11 +222,13 @@ function parseTetapan(t) {
   state.tcols = c;
   const g = (row, k) => (c[k] != null ? row[c[k]] : '');
   const out = { jenis: [], kawasan: [], settings: [], units: [], users: [] };
+  state._tRaw = t;
   for (let i = 1; i < t.length; i++) {
     const row = t[i] || [];
     const j = str(g(row, 'jenis'));
     if (j) {
       out.jenis.push({
+        row: i + 1,
         jenis: j.toUpperCase(),
         unitKuantiti: str(g(row, 'unitKuantiti')),
         asasKadar: str(g(row, 'asasKadar')).toUpperCase(),
@@ -244,7 +246,7 @@ function parseTetapan(t) {
     const u = str(g(row, 'senaraiUnit'));
     if (u) out.units.push(u);
     const e = str(g(row, 'email'));
-    if (e.includes('@')) out.users.push({ email: e.toLowerCase(), nama: str(g(row, 'namaPengguna')), peranan: str(g(row, 'peranan')).toUpperCase() });
+    if (e.includes('@')) out.users.push({ row: i + 1, email: e.toLowerCase(), nama: str(g(row, 'namaPengguna')), peranan: str(g(row, 'peranan')).toUpperCase() });
   }
   state.tetapan = out;
 }
@@ -892,6 +894,163 @@ export async function tetapkanTetapan(label, nilai) {
   }
   if (!state.tetapan.settings.includes(s)) state.tetapan.settings.push(s);
   s.value = nilai;
+}
+
+// ---------- Kadar, jenis permit dan pengguna (Fasa 5) ----------
+// TETAPAN dikunci kepada pemilik Sheet, jadi hanya pemilik boleh mengubahnya dari app.
+// Formula DAFTAR membaca jenis dari TETAPAN!A2:G (julat terbuka) dan kadar tambahan dari sel tetap L2:L5,
+// jadi baris tetapan sedia ada tidak dialih; nilai sahaja yang ditukar.
+
+const TETAPAN_ADMIN = 'Hanya pemilik Google Sheet boleh mengubah TETAPAN.';
+export const bolehUbahTetapan = () => state.demo || isOwner();
+
+export const JENIS_KEYS = ['jenis', 'unit', 'kod', 'asasKadar', 'unitKuantiti', 'kadarStandard', 'kadarHarian'];
+const LABEL_JENIS = {
+  jenis: 'Jenis', unit: 'Unit', kod: 'Kod ID', asasKadar: 'Asas kadar', unitKuantiti: 'Unit kuantiti', kadarStandard: 'Kadar standard', kadarHarian: 'Kadar harian',
+};
+const teksTetapan = (k, v) => {
+  if (v == null || v === '') return 'kosong';
+  return k.startsWith('kadar') ? fmtRM(v) : String(v);
+};
+const samaTetapan = (a, b) => {
+  const na = numOrNull(a);
+  const nb = numOrNull(b);
+  if (na != null || nb != null) return na === nb;
+  return str(a) === str(b);
+};
+
+// Baca TETAPAN terkini sebelum menulis, supaya baris yang baru diisi dari peranti lain tidak ditimpa.
+async function tetapanSegar() {
+  if (state.demo) { parseTetapan(state._demoRaw.t); return; }
+  const res = await sheets.batchGet(state.sheetId, [`${TETAPAN}!A1:Z`]);
+  const t = (res.valueRanges && res.valueRanges[0] && res.valueRanges[0].values) || [];
+  if (!t.length) throw new Error('Tab TETAPAN tidak dapat dibaca. Cuba lagi.');
+  parseTetapan(t);
+}
+
+// sel: [{ row, key, value }], key ialah lajur dalam TCOLS.
+async function tulisTetapan(sel) {
+  const c = state.tcols;
+  if (state.demo) {
+    const t = state._demoRaw.t;
+    for (const s of sel) {
+      while (t.length < s.row) t.push([]);
+      const row = t[s.row - 1];
+      while (row.length <= c[s.key]) row.push('');
+      row[c[s.key]] = s.value == null ? '' : s.value;
+    }
+    return;
+  }
+  await sheets.batchValues(state.sheetId, sel.map((s) => ({
+    range: `${TETAPAN}!${colLetter(c[s.key])}${s.row}`,
+    values: [[s.value == null ? '' : typeof s.value === 'number' ? s.value : encodeCell(s.value)]],
+  })));
+}
+
+// Baris pertama (dari `mula`) yang semua lajur `keys` kosong. Lajur lain dalam baris sama tidak disentuh.
+function barisKosong(keys, mula) {
+  const c = state.tcols;
+  const t = state._tRaw || [];
+  let row = Math.max(2, mula);
+  while (!keys.every((k) => c[k] == null || str((t[row - 1] || [])[c[k]]) === '')) row++;
+  return row;
+}
+
+// Tambah jenis permit baharu (asal kosong) atau ubah kadar jenis sedia ada. Nama jenis sedia ada tidak ditukar
+// kerana rekod DAFTAR merujuk nama itu.
+export async function simpanJenis(asal, data) {
+  if (!bolehUbahTetapan()) throw new Error(TETAPAN_ADMIN);
+  await tetapanSegar();
+  const c = state.tcols;
+  if (c.jenis == null) throw new Error('Lajur "Jenis Permit" tiada dalam TETAPAN.');
+  const semua = state.tetapan.jenis;
+  const lama = asal ? semua.find((x) => x.jenis === asal) : null;
+  if (asal && !lama) throw new Error(`${asal} tidak dijumpai dalam TETAPAN. Muat semula dan cuba lagi.`);
+  const jenis = asal || str(data.jenis).toUpperCase().replace(/\s+/g, ' ');
+  if (!jenis) throw new Error('Isi nama jenis permit.');
+  if (!asal && semua.some((x) => x.jenis === jenis)) throw new Error(`${jenis} sudah ada dalam senarai.`);
+  const kod = str(data.kod).toUpperCase();
+  if (!/^[A-Z]{2,4}$/.test(kod)) throw new Error('Kod ID mesti 2 hingga 4 huruf, contoh PKL.');
+  const sama = semua.find((x) => x.kod === kod && x.jenis !== jenis);
+  if (sama) throw new Error(`Kod ${kod} sudah dipakai oleh ${sama.jenis}.`);
+  const baru = {
+    jenis, unit: str(data.unit), kod, asasKadar: str(data.asasKadar).toUpperCase(), unitKuantiti: str(data.unitKuantiti),
+    kadarStandard: data.kadarStandard ?? null, kadarHarian: data.kadarHarian ?? null,
+  };
+  const row = lama ? lama.row : barisKosong(JENIS_KEYS, Math.max(1, ...semua.map((x) => x.row)) + 1);
+  const sel = [];
+  const ubah = [];
+  for (const k of JENIS_KEYS) {
+    if (c[k] == null || (k === 'jenis' && lama)) continue;
+    if (lama && samaTetapan(lama[k], baru[k])) continue;
+    sel.push({ row, key: k, value: baru[k] });
+    if (lama) ubah.push(`${LABEL_JENIS[k].toLowerCase()} ${teksTetapan(k, lama[k])} → ${teksTetapan(k, baru[k])}`);
+  }
+  if (!sel.length) return false;
+  await tulisTetapan(sel);
+  await catat([{ tindakan: 'TETAPAN', id: '', butiran: lama ? `${jenis}: ${ubah.join(', ')}` : `Jenis permit baharu ${jenis}, kod ${kod}` }]);
+  if (state.demo) demoMuat(); else await load();
+  return true;
+}
+
+// Ubah nilai tetapan sedia ada, contohnya kadar khemah. list: [{ kunci, label, nilai }].
+export async function ubahTetapan(list) {
+  if (!bolehUbahTetapan()) throw new Error(TETAPAN_ADMIN);
+  await tetapanSegar();
+  if (state.tcols.nilai == null) throw new Error('Lajur "Nilai" tiada dalam TETAPAN.');
+  const sel = [];
+  const ubah = [];
+  for (const { kunci, label, nilai } of list) {
+    const k = norm(kunci);
+    const s = state.tetapan.settings.find((x) => norm(x.label).includes(k));
+    if (!s) throw new Error(`Baris "${label || kunci}" tiada dalam TETAPAN.`);
+    if (samaTetapan(s.value, nilai)) continue;
+    sel.push({ row: s.row, key: 'nilai', value: nilai });
+    const rm = /rm/i.test(s.label);
+    const t = (v) => (v == null || v === '' ? 'kosong' : rm ? fmtRM(numOrNull(v)) : String(v));
+    ubah.push(`${label || s.label} ${t(s.value)} → ${t(nilai)}`);
+  }
+  if (!sel.length) return false;
+  await tulisTetapan(sel);
+  await catat([{ tindakan: 'TETAPAN', id: '', butiran: ubah.join(', ') }]);
+  if (state.demo) demoMuat(); else await load();
+  return true;
+}
+
+// Senarai pengguna app dalam TETAPAN (Emel Pengguna APP, Nama, Peranan). Perkongsian Sheet dibuat dalam akses.js.
+// Tidak memuat semula data: akses.js mencatat log dan memuat semula selepas perkongsian selesai.
+export async function tulisPengguna(asal, { email, nama, peranan }) {
+  if (!bolehUbahTetapan()) throw new Error(TETAPAN_ADMIN);
+  await tetapanSegar();
+  const c = state.tcols;
+  if (c.email == null || c.peranan == null) throw new Error('Lajur "Emel Pengguna APP" dan "Peranan" tiada dalam TETAPAN.');
+  const e = str(email || asal).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('Emel tidak sah. Contoh: nama@gmail.com');
+  if (state.ownerEmail && e === state.ownerEmail.toLowerCase()) throw new Error('Ini emel pemilik Sheet. Pemilik sentiasa admin.');
+  const users = state.tetapan.users;
+  const lama = asal ? users.find((u) => u.email === asal) : null;
+  if (asal && !lama) throw new Error(`${asal} tidak dijumpai dalam TETAPAN. Muat semula dan cuba lagi.`);
+  if (!asal && users.some((u) => u.email === e)) throw new Error(`${e} sudah ada dalam senarai pengguna.`);
+  const u = { email: e, nama: str(nama).toUpperCase(), peranan: str(peranan).toUpperCase() || 'FOCAL PERSON' };
+  const row = lama ? lama.row : barisKosong(['email', 'namaPengguna', 'peranan'], 2);
+  const sel = [];
+  if (!lama) sel.push({ row, key: 'email', value: e });
+  if (c.namaPengguna != null && (!lama || lama.nama !== u.nama)) sel.push({ row, key: 'namaPengguna', value: u.nama });
+  if (!lama || lama.peranan !== u.peranan) sel.push({ row, key: 'peranan', value: u.peranan });
+  if (sel.length) await tulisTetapan(sel);
+  if (state.demo) parseTetapan(state._demoRaw.t);
+  return { ...u, row, lama };
+}
+
+export async function padamPengguna(email) {
+  if (!bolehUbahTetapan()) throw new Error(TETAPAN_ADMIN);
+  await tetapanSegar();
+  const u = state.tetapan.users.find((x) => x.email === email);
+  if (!u) return null;
+  const c = state.tcols;
+  await tulisTetapan(['email', 'namaPengguna', 'peranan'].filter((k) => c[k] != null).map((key) => ({ row: u.row, key, value: '' })));
+  if (state.demo) parseTetapan(state._demoRaw.t);
+  return u;
 }
 
 // Pautan ketua: ID skrip dan kunci ada dalam TETAPAN. Kunci kosong bermaksud pautan dimatikan.

@@ -878,6 +878,42 @@ td[data-edit] { cursor: cell; }
   .lp-doc tr { break-inside: avoid; }
 }
 
+/* Pengguna, kadar dan jenis permit */
+/* Helaian panjang menatal; isinya tidak dikecilkan (butang kekal 48px). */
+.sheet > * { flex-shrink: 0; }
+button.row-i { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rows > button.row-i:first-child, .rows .grp-h + button.row-i { border-top: 0; }
+button.row-i:hover { background: var(--card2); }
+.pg-i, .kd-i { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; }
+.pg-i > :first-child, .kd-i > :first-child { grid-row: 1 / span 2; }
+.pg-i .row-m, .kd-i .row-m { grid-column: 2; }
+.pg-i .row-r, .kd-i .row-r { grid-column: 2; grid-row: 2; align-items: flex-start; }
+.pg-i > .ic:last-child, .kd-i > .ic:last-child { grid-column: 3; grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--muted); }
+@media (min-width: 520px) {
+  .pg-i, .kd-i { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .pg-i > :first-child, .kd-i > :first-child, .pg-i > .ic:last-child, .kd-i > .ic:last-child { grid-row: 1; }
+  .pg-i .row-r, .kd-i .row-r { grid-column: 3; grid-row: 1; align-items: flex-end; }
+  .pg-i > .ic:last-child, .kd-i > .ic:last-child { grid-column: 4; }
+  .kd-r { max-width: 260px; }
+  .kd-r .row-d { text-align: right; }
+}
+.row-s.amber { color: var(--amber); }
+.pg-i .row-s { overflow-wrap: break-word; }
+.note.info { background: var(--card); border: 1px solid var(--line); }
+.pg-ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; color: var(--soft); font-size: 15px; line-height: 1.5; }
+.pg-ol b { color: var(--text); font-weight: 600; }
+.pg-opts { display: flex; flex-direction: column; gap: 8px; }
+.pg-opt { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; cursor: pointer; }
+.pg-opt:has(input:checked) { border-color: var(--accent); background: var(--card2); }
+.pg-opt input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.pg-opt > span { display: flex; flex-direction: column; gap: 2px; }
+.pg-opt b { font-weight: 600; }
+label.ck { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; color: var(--soft); cursor: pointer; }
+label.ck input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
+.kd-intro { margin: 0 2px; line-height: 1.5; }
+.kd-t .drow { grid-template-columns: minmax(0, 1fr) auto; }
+.kd-r .row-d { white-space: normal; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

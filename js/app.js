@@ -22,14 +22,16 @@ import importx from './views/importx.js';
 import kelompok from './views/kelompok.js';
 import peta from './views/peta.js';
 import laporan from './views/laporan.js';
+import pengguna from './views/pengguna.js';
+import kadar from './views/kadar.js';
 import { bilIsu } from './semak.js';
 
 // 'ketua' ialah Utama: alamat pautan ketua dikekalkan supaya ikon di skrin utama iPhone membawa pautan itu.
 const VIEWS = {
   utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil,
-  tong, log, betul, pemilik, import: importx, kelompok, peta, laporan,
+  tong, log, betul, pemilik, import: importx, kelompok, peta, laporan, pengguna, kadar,
 };
-const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting', 'tong', 'log', 'betul', 'import', 'kelompok']);
+const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting', 'tong', 'log', 'betul', 'import', 'kelompok', 'kadar', 'pengguna']);
 let app = document.getElementById('app');
 
 // Bekas baru setiap kali skrin dilukis. Skrin memasang pengendali acara pada bekas ini; tanpa bekas baru,
@@ -70,6 +72,8 @@ const SIDE_IC = {
   utama: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   jadual: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
   log: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  kadar: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/>',
+  pengguna: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
 };
 const sideIc = (p) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ROLE = { 'ADMIN': 'Admin', 'FOCAL PERSON': 'Focal person', 'LIHAT': 'Lihat sahaja', 'KETUA': 'Lihat sahaja' };
@@ -101,6 +105,8 @@ function renderSide(active) {
       ${edit ? `<div class="side-sec">
         ${item('tong', I.trash, 'Tong sampah', state.tong.length, 'mute')}
         ${item('log', sideIc(SIDE_IC.log), 'Log aktiviti')}
+        ${item('kadar', sideIc(SIDE_IC.kadar), 'Kadar dan jenis')}
+        ${state.role === 'ADMIN' ? item('pengguna', sideIc(SIDE_IC.pengguna), 'Pengguna', state.tetapan.users.length, 'mute') : ''}
       </div>` : ''}
       <a href="#/profil" class="side-prof${a === 'profil' ? ' on' : ''}"${a === 'profil' ? ' aria-current="page"' : ''}>
         ${state.ketua ? '<img class="side-av" src="icons/icon-192.png" alt="" width="36" height="36">' : `<span class="side-av" aria-hidden="true">${esc(initials(u.name, u.email))}</span>`}
@@ -143,6 +149,12 @@ function route(keepScroll = false) {
   const r = parseHash();
   if (EDIT_ONLY.has(r.name) && !canEdit()) {
     toast('Akaun ini untuk melihat sahaja.', 'err');
+    history.replaceState(null, '', '#/utama');
+    r.name = 'utama';
+  }
+  // Senarai pengguna untuk admin sahaja. Focal person masih boleh melihat kadar.
+  if (r.name === 'pengguna' && state.role !== 'ADMIN') {
+    toast('Hanya admin boleh mengurus pengguna.', 'err');
     history.replaceState(null, '', '#/utama');
     r.name = 'utama';
   }

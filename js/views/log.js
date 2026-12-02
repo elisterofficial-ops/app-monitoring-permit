@@ -11,12 +11,14 @@ const JENIS = [
   ['SUNTING', 'Sunting', ['SUNTING', 'SUNTING SERENTAK']],
   ['PADAM', 'Padam dan pulih', ['PADAM', 'PULIH', 'BUANG TERUS']],
   ['SEMAK', 'Semakan dan pemilik', ['BUKAN MASALAH', 'SEMAK SEMULA', 'GABUNG NAMA', 'ASINGKAN NAMA', 'BUKAN SAMA', 'NAMA UTAMA']],
+  ['TETAPAN', 'Kadar dan pengguna', ['TETAPAN', 'PENGGUNA']],
 ];
-const PIL = { 'TAMBAH': 'ok', 'IMPORT': 'ok', 'PADAM': 'bad', 'BUANG TERUS': 'bad', 'PULIH': 'warn' };
+const PIL = { 'TAMBAH': 'ok', 'IMPORT': 'ok', 'PADAM': 'bad', 'BUANG TERUS': 'bad', 'PULIH': 'warn', 'TETAPAN': 'cyan', 'PENGGUNA': 'cyan' };
 const LABEL = {
   'TAMBAH': 'Tambah', 'IMPORT': 'Import', 'SUNTING': 'Sunting', 'SUNTING SERENTAK': 'Sunting serentak', 'PADAM': 'Ke tong sampah',
   'PULIH': 'Dipulihkan', 'BUANG TERUS': 'Buang terus', 'BUKAN MASALAH': 'Bukan masalah', 'SEMAK SEMULA': 'Semak semula',
   'GABUNG NAMA': 'Gabung nama', 'ASINGKAN NAMA': 'Asingkan nama', 'BUKAN SAMA': 'Bukan sama', 'NAMA UTAMA': 'Nama utama',
+  'TETAPAN': 'Kadar dan jenis', 'PENGGUNA': 'Pengguna',
 };
 const LANGKAH = 150;
 
