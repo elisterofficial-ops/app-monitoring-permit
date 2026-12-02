@@ -1,7 +1,7 @@
 // Borang tambah, ulang, baharui dan sunting permit.
 import { I } from '../icons.js';
 import {
-  esc, fmtDate, fmtRM, isoDate, fromIso, today, addDays, diffDays, numOrNull, tcase, scase, norm, debounce, SEKALI, TEMPOH, tempohLabel,
+  esc, fmtDate, fmtMed, fmtRM, isoDate, fromIso, today, addDays, diffDays, numOrNull, tcase, scase, norm, debounce, SEKALI, TEMPOH, tempohLabel,
 } from '../util.js';
 import {
   state, jenisInfo, isRekod, anggaran, addRecord, updateRecord, frequent, shortName, addMonths, INPUT_KEYS,
@@ -10,6 +10,7 @@ import {
 import { header, empty, stepper, toast, busy, pickFile, getLocation, openSheet } from '../ui.js';
 import { scanPermit, confirmNumber, draft, imbasPermit, imbasResit, askMatch, simpanGambar, tungguGambar } from './scan.js';
 import { sameName } from '../imbas.js';
+import { semakTarikh, calonBerganda, calonPembaharuan, NISBAH_MIN, NISBAH_MAX } from '../semak.js';
 import { AuthError } from '../google.js';
 
 const COPY_KEYS = ['jenis', 'tempoh', 'nama', 'pengurus', 'alamat', 'telefon', 'kawasan', 'kedudukan', 'kuantiti', 'k10', 'k20', 'hiburan', 'kadarKhas', 'koordinat', 'gambarLokasi'];
@@ -266,6 +267,8 @@ export default {
     return `<div class="page form-page">
       ${header(title, { back })}
       ${banner}
+      <div class="form-cols">
+      <div class="form-main">
       <div class="seg${mark('tempoh')}" role="radiogroup" aria-label="Jenis tempoh">
         ${Object.entries(TEMPOH).map(([k, label]) => `<button type="button" role="radio" data-tempoh="${k}" aria-checked="${f.tempoh === k}">${label}</button>`).join('')}
       </div>
@@ -328,13 +331,18 @@ export default {
         ${field('resit', 'No. resit', f)}
       </section>
       <div class="fld"><label class="lbl" for="f-catatan">Catatan</label><textarea id="f-catatan" class="inp" data-k="catatan" rows="2">${esc(f.catatan)}</textarea></div>
+      </div>
 
+      <aside class="form-side">
+      <section class="card semak" id="semak" aria-live="polite"></section>
       <div class="savebar">
         <div class="save-sum">
           <div><div class="sub">Jumlah keseluruhan</div><div class="sub" id="ket"></div></div>
           <div class="save-r"><div class="save-amt" id="amt">-</div><button type="button" class="link" id="use-amt" hidden>Guna sebagai jumlah dibayar</button></div>
         </div>
         <button type="button" class="btn primary big" id="save">${mode === 'sunting' ? 'Simpan perubahan' : 'Simpan permit'}</button>
+      </div>
+      </aside>
       </div>
     </div>`;
   },
@@ -372,6 +380,63 @@ export default {
       }
       if (!rekod && autoBayar) { autoBayar = false; setBayar(null); }
     };
+    // Semakan sebelum simpan: bayaran, rekod berganda, tarikh dan pembaharuan. Amaran tidak menghalang simpan.
+    const editId = mode === 'sunting' && src ? src.id : '';
+    const abaiDup = new Set();
+    const bukanBaharu = new Set();
+    const semakI = (jenis, tajuk, teks = '', btns = '') => `<div class="semak-i">
+        <span class="semak-ic ${jenis}" aria-hidden="true">${jenis === 'ok' ? I.check : jenis === 'warn' ? '!' : 'i'}</span>
+        <div class="semak-m"><span class="semak-t">${esc(tajuk)}</span>${teks ? `<span class="sub">${esc(teks)}</span>` : ''}${btns ? `<div class="row-btns">${btns}</div>` : ''}</div>
+      </div>`;
+    const drawSemak = () => {
+      const box = $('#semak');
+      if (!box) return;
+      const rekod = isRekod(f.jenis);
+      const sekali = f.tempoh === SEKALI;
+      const items = [];
+      const a = anggaran(f);
+      const lama = f.idLama ? state.byId.get(f.idLama) : null;
+      const lamaTeks = lama && lama.dibayar ? ` Permit lama ${lama.id} dibayar ${fmtRM(lama.dibayar)}.` : '';
+      if (f.dibayar && a && a.total) {
+        const n = f.dibayar / a.total;
+        if (n < NISBAH_MIN || n > NISBAH_MAX) {
+          items.push(semakI('warn', `${fmtRM(f.dibayar)} jauh lebih ${n < 1 ? 'rendah' : 'tinggi'} daripada kiraan`, `Kiraan kadar ${fmtRM(a.total)} (${a.ket}).${lamaTeks}`,
+            `<button type="button" class="btn ghost sm" data-guna="${a.total}">Guna ${esc(fmtRM(a.total))}</button>`));
+        } else if (Math.abs(f.dibayar - a.total) <= 0.5) items.push(semakI('ok', 'Bayaran sama dengan kiraan', fmtRM(a.total)));
+        else items.push(semakI('info', 'Bayaran berbeza sedikit daripada kiraan', `Ditulis ${fmtRM(f.dibayar)}, kiraan ${fmtRM(a.total)}.${lamaTeks}`));
+      } else if (!f.dibayar && f.jenis) items.push(semakI('info', 'Jumlah dibayar belum diisi', a ? `Kiraan kadar ${fmtRM(a.total)}.` : ''));
+      if (f.jenis && String(f.nama || '').trim()) {
+        const dup = calonBerganda({ ...f, id: editId }).filter((x) => !abaiDup.has(x.id)).slice(0, 2);
+        for (const x of dup) {
+          const tempoh = x.mula && x.tamat ? `${fmtMed(x.mula)} hingga ${fmtMed(x.tamat)}` : fmtMed(x.mula);
+          items.push(semakI('warn', 'Mungkin rekod berganda', `${x.id} ${x.nama}: ${[scase(x.jenis), x.kawasan ? tcase(x.kawasan) : '', tempoh, x.dibayar ? fmtRM(x.dibayar) : ''].filter(Boolean).join(', ')}.`,
+            `<a class="btn ghost sm" href="#/permit/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Buka rekod sedia ada</a><button type="button" class="btn ghost sm" data-bukan-dup="${esc(x.id)}">Ini permit lain</button>`));
+        }
+        if (!dup.length) items.push(semakI('ok', 'Tiada rekod berganda', `Tiada ${scase(f.jenis).toLowerCase()} lain atas nama ini dalam tempoh yang sama.`));
+      }
+      const t = semakTarikh({ ...f, tamat: sekali ? null : f.tamat });
+      if (t.length) items.push(semakI('warn', 'Tarikh tak masuk akal', t.join(' ')));
+      else if (f.mula && !rekod && (f.tamat || sekali)) {
+        const hari = f.tamat ? diffDays(f.mula, f.tamat) + 1 : 0;
+        const bln = Math.round(hari / 30.4375);
+        items.push(semakI('ok', 'Tarikh munasabah', sekali ? `Mula ${fmtMed(f.mula)}, sekali bayar` : `${fmtMed(f.mula)} hingga ${fmtMed(f.tamat)}, ${bln >= 1 ? `${bln} bulan` : `${hari} hari`}`));
+      }
+      if (f.idLama) {
+        items.push(semakI('ok', 'Pembaharuan dikenal pasti', `${f.idLama} akan ditanda Diperbaharui.`,
+          mode === 'tambah' || mode === 'ulang' ? '<button type="button" class="link" data-paut="">Buang pautan</button>' : ''));
+      } else if (mode === 'tambah' || mode === 'ulang') {
+        const c = calonPembaharuan(f, editId).filter((x) => !bukanBaharu.has(x.id));
+        if (c.length) {
+          const x = c[0];
+          items.push(semakI('info', `Mungkin pembaharuan bagi ${x.id}`, `${x.nama}, tamat ${fmtMed(x.tamat)}${x.dibayar ? `, dibayar ${fmtRM(x.dibayar)}` : ''}.`,
+            `<button type="button" class="btn primary sm" data-paut="${esc(x.id)}">Ya, pembaharuan</button><button type="button" class="btn ghost sm" data-bukan-baharu="${esc(x.id)}">Bukan</button>`));
+        }
+      }
+      box.hidden = !items.length;
+      box.innerHTML = `<h2 class="h2">Semakan sebelum simpan</h2>${items.join('')}
+        ${items.some((x) => x.includes('semak-ic warn')) ? '<p class="semak-note">Amaran tidak menghalang simpan. Jika disimpan juga, rekod masuk senarai Perlu dibetulkan.</p>' : ''}`;
+    };
+
     const refresh = () => {
       const rekod = isRekod(f.jenis);
       ikutJenis(rekod);
@@ -402,6 +467,7 @@ export default {
       $('#ket').textContent = a ? a.ket : (rekod ? 'Isi jumlah dibayar di atas' : f.jenis ? `Kadar ${scase(f.jenis)} belum ditetapkan dalam TETAPAN` : 'Pilih jenis permit');
       $('#use-amt').hidden = !a || f.dibayar === a.total;
       $('#use-amt').dataset.v = a ? a.total : '';
+      drawSemak();
     };
 
     // Medan yang disentuh pengguna tidak lagi bertanda "imbasan".
@@ -494,6 +560,14 @@ export default {
     });
 
     el.addEventListener('click', async (e) => {
+      const guna = e.target.closest('[data-guna]');
+      if (guna) { setBayar(Number(guna.dataset.guna)); touched.add('dibayar'); unmark('dibayar'); refresh(); return; }
+      const paut = e.target.closest('[data-paut]');
+      if (paut) { f.idLama = paut.dataset.paut; refresh(); if (f.idLama) toast(`Akan dipaut sebagai pembaharuan ${f.idLama}.`, 'ok'); return; }
+      const bd = e.target.closest('[data-bukan-dup]');
+      if (bd) { abaiDup.add(bd.dataset.bukanDup); refresh(); return; }
+      const bb = e.target.closest('[data-bukan-baharu]');
+      if (bb) { bukanBaharu.add(bb.dataset.bukanBaharu); refresh(); return; }
       const use = e.target.closest('[data-use]');
       if (use) {
         const k = use.dataset.use;

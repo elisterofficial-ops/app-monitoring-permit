@@ -2,10 +2,13 @@
 // Lajur dikenal pasti ikut tajuk, jadi susunan lajur dalam Sheet boleh berubah.
 import { sheets, drive } from './google.js';
 import {
-  toDate, numOrNull, str, today, addDays, addMonths, diffDays, fmtLong, dayName, norm, isoDate, toNum, driveId,
+  toDate, numOrNull, str, today, addDays, addMonths, diffDays, fmtLong, dayName, norm, isoDate, toNum, driveId, fromIso, fmtDate, fmtRM, scase,
 } from './util.js';
 import { permitNumbers } from './imbas.js';
 import { ambilDataKetua } from './ketua.js';
+import {
+  TAB, TAB_MUAT, julat, muatTambahan, catat, keTong, buangDariTong, bersihTong, tambahBaris, buangBaris, siriSekarang,
+} from './tab.js';
 
 const DAFTAR = 'DAFTAR';
 const TETAPAN = 'TETAPAN';
@@ -26,6 +29,9 @@ export const state = {
   byId: new Map(),
   renewals: new Map(),
   tetapan: { jenis: [], kawasan: [], settings: [], units: [], users: [] },
+  tong: [],
+  semakan: [],
+  pemilik: [],
   loadedAt: 0,
   offline: false,
 };
@@ -73,6 +79,14 @@ export const INPUT_KEYS = [
   'kuantiti', 'k10', 'k20', 'hiburan', 'mula', 'tamat', 'kadarKhas', 'dibayar', 'tarikhBayar', 'resit', 'koordinat',
   'permitAsal', 'gambarLokasi', 'catatan',
 ];
+// Nama medan untuk log aktiviti, import dan semakan.
+export const LABEL = {
+  id: 'ID rekod', jenis: 'Jenis permit', tempoh: 'Jenis tempoh', noPermit: 'No. permit', idLama: 'ID rekod terdahulu', nama: 'Nama',
+  pengurus: 'Pengurus premis', alamat: 'Alamat', telefon: 'No. telefon', kawasan: 'Kawasan', kedudukan: 'Kedudukan', kuantiti: 'Kuantiti',
+  k10: 'Khemah 10x10', k20: 'Khemah 20x20', hiburan: 'Hiburan', mula: 'Tarikh mula', tamat: 'Tarikh tamat', kadarKhas: 'Kadar khas',
+  dibayar: 'Jumlah dibayar', tarikhBayar: 'Tarikh bayar', resit: 'No. resit', koordinat: 'Koordinat', permitAsal: 'Permit asal',
+  gambarLokasi: 'Gambar lokasi', catatan: 'Catatan',
+};
 const DATE_KEYS = new Set(['mula', 'tamat', 'tarikhBayar']);
 const NUM_KEYS = new Set(['kuantiti', 'k10', 'k20', 'hiburan', 'kadarKhas', 'dibayar', 'baki', 'tempohHari', 'tempohBulan', 'kadar', 'jumlah']);
 
@@ -195,7 +209,12 @@ function ingest(d, t, s) {
   state.byId = new Map(recs.map((r) => [r.id, r]));
   state.renewals = new Map();
   for (const r of recs) if (r.idLama && state.byId.has(r.idLama)) state.renewals.set(r.idLama, r);
-  for (const r of recs) if (!r.status || c.status == null) computeDerived(r);
+  for (const r of recs) {
+    // Status DIPERBAHARUI ikut pautan semasa (sama seperti formula Sheet), contohnya selepas rekod dipulihkan.
+    const putus = r.status === 'DIPERBAHARUI' && !state.renewals.has(r.id);
+    if (!r.status || c.status == null || putus) computeDerived(r);
+    else if (state.renewals.has(r.id)) r.status = 'DIPERBAHARUI';
+  }
 }
 
 function parseTetapan(t) {
@@ -267,6 +286,7 @@ export function hasCache() {
 
 function applyRaw(raw) {
   ingest(raw.d, raw.t, raw.s);
+  muatTambahan(raw.x || {});
   state.user = raw.user;
   state.ownerEmail = raw.ownerEmail || '';
   state.sheetTitle = raw.title || '';
@@ -305,7 +325,8 @@ export async function load() {
   if (!titles.includes(DAFTAR) || !titles.includes(TETAPAN)) {
     throw new Error('Google Sheet ini tiada tab DAFTAR dan TETAPAN. Semak pautan Sheet.');
   }
-  const ranges = [`${DAFTAR}!A1:AZ`, `${TETAPAN}!A1:Z`];
+  const extra = TAB_MUAT.filter((k) => titles.includes(TAB[k].title));
+  const ranges = [`${DAFTAR}!A1:AZ`, `${TETAPAN}!A1:Z`, ...extra.map(julat)];
   const needUser = !state.user;
   const [vals, about, file] = await Promise.all([
     sheets.batchGet(id, ranges),
@@ -318,10 +339,21 @@ export async function load() {
   }
   if (file && file.owners && file.owners[0]) state.ownerEmail = file.owners[0].emailAddress;
   const v = vals.valueRanges.map((x) => x.values || []);
-  const raw = { d: v[0], t: v[1], s: v[2] || [], user: state.user, ownerEmail: state.ownerEmail, title: meta.properties.title, loadedAt: Date.now() };
+  const x = {};
+  extra.forEach((k, i) => { x[k] = v[2 + i]; });
+  const raw = { d: v[0], t: v[1], s: [], x, user: state.user, ownerEmail: state.ownerEmail, title: meta.properties.title, loadedAt: Date.now() };
   applyRaw(raw);
   state.offline = false;
   saveCache(raw);
+  jadualBersih();
+}
+
+// Tong sampah dibersihkan sekali-sekala (rekod lebih 30 hari), oleh admin atau focal person, di belakang.
+function jadualBersih() {
+  if (!canEdit() || !state.tong.length) return;
+  const KEY = `amp-tong-bersih:${state.sheetId}`;
+  try { if (Date.now() - Number(localStorage.getItem(KEY) || 0) < 12 * 3600000) return; localStorage.setItem(KEY, String(Date.now())); } catch {}
+  bersihTong().catch((e) => console.warn('Tong sampah tidak dapat dibersihkan', e));
 }
 
 async function loadDemo() {
@@ -329,6 +361,7 @@ async function loadDemo() {
     const res = await fetch('__demo/data.json', { cache: 'no-store' });
     if (!res.ok) throw new Error('Data demo tiada.');
     state._demoRaw = await res.json();
+    if (!state._demoRaw.x) state._demoRaw.x = {};
   }
   const raw = state._demoRaw;
   applyRaw({ ...raw, loadedAt: Date.now() });
@@ -532,127 +565,249 @@ function cellRanges(row, data) {
   }));
 }
 
-export async function addRecord(data) {
-  if (state.demo) {
-    const id = nextId(data.jenis, data.mula, state.records.map((r) => r.id));
-    const r = { ...blankRecord(), ...data, id, row: state.records.length + 2 };
-    state.records.push(r);
-    state.byId.set(id, r);
-    if (r.idLama && state.byId.has(r.idLama)) {
-      state.renewals.set(r.idLama, r);
-      computeDerived(state.byId.get(r.idLama));
-    }
-    computeDerived(r);
-    return id;
+// Teks nilai untuk log aktiviti.
+function nilaiTeks(k, v) {
+  if (v == null || v === '') return '(kosong)';
+  if (v instanceof Date) return fmtDate(v);
+  if (k === 'dibayar' || k === 'kadarKhas') return fmtRM(v);
+  if (k === 'permitAsal' || k === 'gambarLokasi') return 'pautan gambar';
+  const s = String(v).replace(/\s+/g, ' ');
+  return s.length > 60 ? `${s.slice(0, 57)}…` : s;
+}
+
+const samaNilai = (a, b) => {
+  if (a instanceof Date || b instanceof Date) return (a ? +a : null) === (b ? +b : null);
+  return String(a ?? '') === String(b ?? '');
+};
+
+export function bezaTeks(r, changes) {
+  return Object.entries(changes)
+    .filter(([k, v]) => k !== 'id' && INPUT_KEYS.includes(k) && !samaNilai(r ? r[k] : '', v))
+    .map(([k, v]) => `${LABEL[k] || k}: ${nilaiTeks(k, r ? r[k] : '')} → ${nilaiTeks(k, v)}`)
+    .join('; ');
+}
+
+// Mod demo: tulis terus ke data mentah (format sama seperti Sheet), kemudian kira semula.
+const TERBITAN = ['status', 'baki', 'tempohHari', 'tempohBulan', 'kadar', 'jumlah'];
+function demoTulis(row, data, baru = false) {
+  const set = (k, v) => {
+    const c = state.cols[k];
+    if (c == null) return;
+    while (row.length <= c) row.push('');
+    row[c] = v instanceof Date ? fmtDate(v) : v == null ? '' : v;
+  };
+  for (const [k, v] of Object.entries(data)) if (INPUT_KEYS.includes(k)) set(k, v);
+  for (const k of TERBITAN) set(k, '');
+  if (baru) {
+    const info = jenisInfo(data.jenis) || {};
+    set('unitKuantiti', info.unitKuantiti || '');
+    set('asasKadar', info.asasKadar || '');
   }
-  const ids = await freshIds();
-  const id = nextId(data.jenis, data.mula, ids);
-  const row = ids.length + 1;
+}
+function demoBaris(id) {
+  const d = state._demoRaw.d;
+  const i = state.cols.id;
+  return d.find((row, n) => n > 0 && String(row[i] || '').toUpperCase() === id);
+}
+const demoMuat = () => applyRaw({ ...state._demoRaw, loadedAt: Date.now() });
+
+// ID yang pernah dipakai, termasuk rekod dalam Tong sampah, supaya ID lama tidak diberi kepada rekod baru.
+const idTong = () => state.tong.map((t) => t.id);
+
+export async function addRecord(data) {
   const clean = {};
   for (const k of INPUT_KEYS) if (data[k] != null && data[k] !== '') clean[k] = data[k];
-  clean.id = id;
-  await sheets.batchValues(state.sheetId, cellRanges(row, clean));
-  await load();
+  let id;
+  if (state.demo) {
+    id = nextId(data.jenis, data.mula, [...state.records.map((r) => r.id), ...idTong()]);
+    const row = new Array(state._demoRaw.d[0].length).fill('');
+    demoTulis(row, { ...clean, id }, true);
+    state._demoRaw.d.push(row);
+  } else {
+    const ids = await freshIds();
+    id = nextId(data.jenis, data.mula, [...ids, ...idTong()]);
+    clean.id = id;
+    await sheets.batchValues(state.sheetId, cellRanges(ids.length + 1, clean));
+  }
+  const bayar = data.dibayar ? ` · ${fmtRM(data.dibayar)}` : '';
+  await catat([{ tindakan: 'TAMBAH', id, butiran: `${scase(data.jenis)} · ${data.nama || ''}${data.idLama ? ` · pembaharuan ${data.idLama}` : ''}${bayar}` }]);
+  if (state.demo) demoMuat(); else await load();
   return id;
 }
 
 export async function updateRecord(id, changes) {
-  if (!Object.keys(changes).length) return;
-  if (state.demo) {
-    const r = state.byId.get(id);
-    Object.assign(r, changes);
-    computeDerived(r);
-    return;
-  }
-  const ids = await freshIds();
-  const idx = ids.indexOf(id);
-  if (idx < 1) throw new Error(`Rekod ${id} tidak dijumpai dalam DAFTAR.`);
-  const data = { ...changes };
-  delete data.id;
-  await sheets.batchValues(state.sheetId, cellRanges(idx + 1, data));
-  await load();
+  return updateMany([id], changes);
 }
 
-// Padam rekod. Pemilik Sheet membuang baris itu terus. Focal person tidak boleh membuang baris (lajur automatik
-// DAFTAR dikunci kepada pemilik), jadi butiran rekod dikosongkan dan baris kosong ditinggalkan.
-// Rekod lain yang menunjuk rekod ini sebagai "ID Rekod Terdahulu" dibuang pautannya.
+// Padam rekod: rekod disalin ke Tong sampah dahulu, kemudian dibuang dari DAFTAR.
+// Pemilik Sheet membuang baris itu terus. Focal person tidak boleh membuang baris (lajur automatik DAFTAR
+// dikunci kepada pemilik), jadi butiran rekod dikosongkan dan baris kosong ditinggalkan.
+// Rekod lain yang menunjuk rekod ini sebagai "ID Rekod Terdahulu" dibuang pautannya (dipaut semula bila dipulihkan).
 const isOwner = () => !!(state.user && state.user.email && state.ownerEmail
   && state.user.email.toLowerCase() === state.ownerEmail.toLowerCase());
 
-export const deleteRecord = (id) => deleteMany([id]);
+export const deleteRecord = (id, opts) => deleteMany([id], opts);
 
-// Padam beberapa rekod serentak (Jadual DAFTAR di PC). Satu bacaan ID, satu tulisan, kemudian muat semula sekali.
-export async function deleteMany(list) {
-  const set = new Set(list);
-  const refs = state.records.filter((x) => set.has(x.idLama) && !set.has(x.id)).map((x) => x.id);
-  if (state.demo) {
-    const d = state._demoRaw.d;
-    const iId = d[0].indexOf('ID Rekod');
-    const iLama = d[0].indexOf('ID Rekod Terdahulu');
-    state._demoRaw.d = d.filter((row, n) => n === 0 || !set.has(String(row[iId] || '').toUpperCase()));
-    if (iLama >= 0) for (const row of state._demoRaw.d) if (set.has(String(row[iLama] || '').toUpperCase())) row[iLama] = '';
-    applyRaw({ ...state._demoRaw, loadedAt: Date.now() });
-    return { refs, cleared: false };
+// Medan input rekod untuk disimpan dalam Tong sampah (tarikh sebagai yyyy-mm-dd).
+function rekodJson(r) {
+  const o = {};
+  for (const k of INPUT_KEYS) {
+    const v = r[k];
+    if (v == null || v === '') continue;
+    o[k] = v instanceof Date ? isoDate(v) : v;
   }
-  const ids = await freshIds();
-  const rows = [...set].map((id) => ids.indexOf(id));
-  const hilang = [...set].filter((id, i) => rows[i] < 1);
-  if (hilang.length) throw new Error(`Rekod ${hilang.join(', ')} tidak dijumpai dalam DAFTAR. Muat semula dan cuba lagi.`);
-  const cLama = state.cols.idLama;
-  const pautan = [];
-  if (cLama != null) {
-    for (const ref of refs) {
-      const i = ids.indexOf(ref);
-      if (i > 0) pautan.push({ range: `${DAFTAR}!${colLetter(cLama)}${i + 1}`, values: [['']] });
-    }
+  return o;
+}
+function dariJson(o) {
+  const r = {};
+  for (const k of INPUT_KEYS) {
+    const v = o[k];
+    if (v == null || v === '') continue;
+    r[k] = DATE_KEYS.has(k) ? fromIso(v) : v;
   }
-  if (pautan.length) await sheets.batchValues(state.sheetId, pautan);
-  let cleared = !isOwner();
-  if (!cleared) {
-    const meta = state.meta || await sheets.meta(state.sheetId);
-    const sh = meta.sheets.find((x) => x.properties.title === DAFTAR);
-    // Dari bawah ke atas supaya nombor baris yang belum dipadam tidak beralih.
-    const reqs = [...rows].sort((a, b) => b - a).map((idx) => ({
-      deleteDimension: { range: { sheetId: sh.properties.sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } },
-    }));
-    try {
-      await sheets.batchUpdate(state.sheetId, reqs);
-    } catch (e) {
-      if (!e.status || e.status >= 500) throw e;
-      cleared = true;
-    }
-  }
-  if (cleared) {
-    const n = Math.max(...INPUT_KEYS.map((k) => state.cols[k]).filter((x) => x != null)) + 1;
-    await sheets.batchValues(state.sheetId, rows.map((idx) => ({
-      range: `${DAFTAR}!A${idx + 1}:${colLetter(n - 1)}${idx + 1}`, values: [new Array(n).fill('')],
-    })));
-  }
-  await load();
-  return { refs, cleared };
+  return r;
 }
 
-// Ubah medan yang sama pada beberapa rekod serentak (Sunting serentak dan sunting terus dalam Jadual).
+// Padam beberapa rekod serentak. Satu bacaan ID, satu tulisan, kemudian muat semula sekali.
+export async function deleteMany(list, { sebab = '' } = {}) {
+  const set = new Set(list);
+  const refs = state.records.filter((x) => set.has(x.idLama) && !set.has(x.id)).map((x) => x.id);
+  const recs = list.map((id) => state.byId.get(id)).filter(Boolean);
+  const refsOf = (id) => state.records.filter((x) => x.idLama === id && !set.has(x.id)).map((x) => x.id);
+  let ids = null;
+  let rows = [];
+  if (!state.demo) {
+    ids = await freshIds();
+    rows = [...set].map((id) => ids.indexOf(id));
+    const hilang = [...set].filter((id, i) => rows[i] < 1);
+    if (hilang.length) throw new Error(`Rekod ${hilang.join(', ')} tidak dijumpai dalam DAFTAR. Muat semula dan cuba lagi.`);
+  }
+  // Salinan ke Tong sampah dahulu: jika langkah seterusnya gagal, data tidak hilang.
+  const tong = await keTong(recs.map((r) => ({ rec: rekodJson(r), refs: refsOf(r.id) })), sebab);
+  let cleared = false;
+  if (state.demo) {
+    const d = state._demoRaw.d;
+    const iId = state.cols.id;
+    const iLama = state.cols.idLama;
+    state._demoRaw.d = d.filter((row, n) => n === 0 || !set.has(String(row[iId] || '').toUpperCase()));
+    if (iLama != null) for (const row of state._demoRaw.d) if (set.has(String(row[iLama] || '').toUpperCase())) row[iLama] = '';
+  } else {
+    const cLama = state.cols.idLama;
+    const pautan = [];
+    if (cLama != null) {
+      for (const ref of refs) {
+        const i = ids.indexOf(ref);
+        if (i > 0) pautan.push({ range: `${DAFTAR}!${colLetter(cLama)}${i + 1}`, values: [['']] });
+      }
+    }
+    if (pautan.length) await sheets.batchValues(state.sheetId, pautan);
+    cleared = !isOwner();
+    if (!cleared) {
+      const meta = state.meta || await sheets.meta(state.sheetId);
+      const sh = meta.sheets.find((x) => x.properties.title === DAFTAR);
+      // Dari bawah ke atas supaya nombor baris yang belum dipadam tidak beralih.
+      const reqs = [...rows].sort((a, b) => b - a).map((idx) => ({
+        deleteDimension: { range: { sheetId: sh.properties.sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } },
+      }));
+      try {
+        await sheets.batchUpdate(state.sheetId, reqs);
+      } catch (e) {
+        if (!e.status || e.status >= 500) throw e;
+        cleared = true;
+      }
+    }
+    if (cleared) {
+      const n = Math.max(...INPUT_KEYS.map((k) => state.cols[k]).filter((x) => x != null)) + 1;
+      await sheets.batchValues(state.sheetId, rows.map((idx) => ({
+        range: `${DAFTAR}!A${idx + 1}:${colLetter(n - 1)}${idx + 1}`, values: [new Array(n).fill('')],
+      })));
+    }
+  }
+  await catat(recs.map((r) => ({ tindakan: 'PADAM', id: r.id, butiran: `${scase(r.jenis)} · ${r.nama} dialih ke Tong sampah${sebab ? `. Sebab: ${sebab}` : ''}` })));
+  if (state.demo) demoMuat(); else await load();
+  return { refs, cleared, tong };
+}
+
+// Pulihkan rekod dari Tong sampah ke DAFTAR, dengan ID asal. Jika ID itu sudah dipakai rekod lain,
+// rekod diberi ID baharu. Rekod yang dahulu menunjuk rekod ini sebagai pembaharuan dipaut semula.
+export async function pulihkan(items) {
+  if (!items.length) return [];
+  const hasil = [];
+  const lain = state.tong.filter((t) => !items.includes(t)).map((t) => t.id);
+  const ids = state.demo ? state.records.map((r) => r.id) : await freshIds();
+  const ranges = [];
+  let row = ids.length + 1;
+  for (const t of items) {
+    const rec = dariJson(t.d.rec);
+    let id = t.id;
+    if (ids.includes(id)) id = nextId(rec.jenis, rec.mula, [...ids, ...lain]);
+    ids.push(id);
+    rec.id = id;
+    const pautSemula = (t.d.refs || []).filter((ref) => { const x = state.byId.get(ref); return x && !x.idLama; });
+    if (state.demo) {
+      const baris = new Array(state._demoRaw.d[0].length).fill('');
+      demoTulis(baris, rec, true);
+      state._demoRaw.d.push(baris);
+      for (const ref of pautSemula) { const b = demoBaris(ref); if (b) demoTulis(b, { idLama: id }); }
+    } else {
+      ranges.push(...cellRanges(row, rec));
+      row++;
+      for (const ref of pautSemula) {
+        const i = ids.indexOf(ref);
+        if (i > 0 && state.cols.idLama != null) ranges.push({ range: `${DAFTAR}!${colLetter(state.cols.idLama)}${i + 1}`, values: [[id]] });
+      }
+    }
+    hasil.push({ lama: t.id, baru: id });
+  }
+  if (ranges.length) await sheets.batchValues(state.sheetId, ranges);
+  await buangDariTong(items);
+  await catat(hasil.map((h) => ({ tindakan: 'PULIH', id: h.baru, butiran: h.baru !== h.lama ? `Dipulihkan dari Tong sampah dengan ID baharu (asal ${h.lama})` : 'Dipulihkan dari Tong sampah' })));
+  if (state.demo) demoMuat(); else await load();
+  return hasil;
+}
+
+// Buang terus dari Tong sampah (admin). Tidak boleh dipulihkan lagi.
+export async function buangTerus(items) {
+  if (!items.length) return 0;
+  const n = await buangDariTong(items);
+  await catat(items.map((t) => ({ tindakan: 'BUANG TERUS', id: t.id, butiran: `${scase(t.jenis)} · ${t.pemohon} dibuang terus dari Tong sampah` })));
+  if (state.demo) demoMuat(); else await load();
+  return n;
+}
+
+// Senarai Perlu dibetulkan: tanda isu sebagai "bukan masalah" (bukan = true), atau batalkan tanda itu.
+export async function tandaSemakan(isu, bukan = true) {
+  const u = state.user || {};
+  if (bukan) {
+    await tambahBaris('semakan', [{ kunci: isu.key, id: isu.ids.join(', '), keputusan: 'BUKAN MASALAH', emel: u.email || '', masa: siriSekarang() }]);
+    await catat(isu.ids.map((id) => ({ tindakan: 'BUKAN MASALAH', id, butiran: isu.teks })));
+  } else {
+    await buangBaris('semakan', (x) => str(x.kunci) === isu.key);
+    await catat(isu.ids.map((id) => ({ tindakan: 'SEMAK SEMULA', id, butiran: `Tanda bukan masalah dibatalkan: ${isu.teks}` })));
+  }
+  if (state.demo) demoMuat(); else await load();
+}
+
+// Ubah medan pada satu atau beberapa rekod (Sunting, Sunting serentak dan sunting terus dalam Jadual).
 export async function updateMany(list, changes) {
   const data = { ...changes };
   delete data.id;
   if (!list.length || !Object.keys(data).length) return;
+  const log = list.map((id) => ({ id, butiran: bezaTeks(state.byId.get(id), data) })).filter((x) => x.butiran);
   if (state.demo) {
+    for (const id of list) { const b = demoBaris(id); if (b) demoTulis(b, data); }
+  } else {
+    const ids = await freshIds();
+    const ranges = [];
     for (const id of list) {
-      const r = state.byId.get(id);
-      if (r) { Object.assign(r, data); computeDerived(r); }
+      const idx = ids.indexOf(id);
+      if (idx < 1) throw new Error(`Rekod ${id} tidak dijumpai dalam DAFTAR. Muat semula dan cuba lagi.`);
+      ranges.push(...cellRanges(idx + 1, data));
     }
-    return;
+    await sheets.batchValues(state.sheetId, ranges);
   }
-  const ids = await freshIds();
-  const ranges = [];
-  for (const id of list) {
-    const idx = ids.indexOf(id);
-    if (idx < 1) throw new Error(`Rekod ${id} tidak dijumpai dalam DAFTAR. Muat semula dan cuba lagi.`);
-    ranges.push(...cellRanges(idx + 1, data));
-  }
-  await sheets.batchValues(state.sheetId, ranges);
-  await load();
+  await catat(log.map((x) => ({ tindakan: list.length > 1 ? 'SUNTING SERENTAK' : 'SUNTING', id: x.id, butiran: x.butiran })));
+  if (state.demo) demoMuat(); else await load();
 }
 
 function blankRecord() {

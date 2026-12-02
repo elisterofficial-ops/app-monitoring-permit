@@ -66,6 +66,14 @@ export const fmtLong = (d) => (d ? `${d.getUTCDate()} ${BULAN[d.getUTCMonth()]} 
 export const fmtShort = (d) => (d ? `${d.getUTCDate()} ${BULAN_PENDEK[d.getUTCMonth()]}` : '');
 export const fmtMed = (d) => (d ? `${d.getUTCDate()} ${BULAN_PENDEK[d.getUTCMonth()]} ${d.getUTCFullYear()}` : '');
 export const dayName = (d) => (d ? HARI[d.getUTCDay()] : '');
+// Tarikh dan jam (waktu tempatan disimpan dalam medan UTC): "2 Dis 2026, 4:05 petang".
+export function fmtJam(d) {
+  if (!d) return '';
+  const h = d.getUTCHours();
+  const bila = h < 12 ? 'pagi' : h < 14 ? 'tengah hari' : h < 19 ? 'petang' : 'malam';
+  return `${(h % 12) || 12}:${pad(d.getUTCMinutes())} ${bila}`;
+}
+export const fmtMasa = (d) => (d ? `${fmtMed(d)}, ${fmtJam(d)}` : '');
 export const isoDate = (d) => (d ? `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}` : '');
 
 export function fromIso(s) {

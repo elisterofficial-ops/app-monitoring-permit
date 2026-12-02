@@ -14,10 +14,17 @@ import butiran from './views/butiran.js';
 import borang from './views/borang.js';
 import hasil from './views/hasil.js';
 import profil from './views/profil.js';
+import tong from './views/tong.js';
+import log from './views/log.js';
+import betul from './views/betul.js';
+import { bilIsu } from './semak.js';
 
 // 'ketua' ialah Utama: alamat pautan ketua dikekalkan supaya ikon di skrin utama iPhone membawa pautan itu.
-const VIEWS = { utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil };
-const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting']);
+const VIEWS = {
+  utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil,
+  tong, log, betul,
+};
+const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting', 'tong', 'log', 'betul']);
 let app = document.getElementById('app');
 
 // Bekas baru setiap kali skrin dilukis. Skrin memasang pengendali acara pada bekas ini; tanpa bekas baru,
@@ -57,6 +64,7 @@ function renderNav(active, hidden) {
 const SIDE_IC = {
   utama: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   jadual: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+  log: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 const sideIc = (p) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ROLE = { 'ADMIN': 'Admin', 'FOCAL PERSON': 'Focal person', 'LIHAT': 'Lihat sahaja', 'KETUA': 'Lihat sahaja' };
@@ -64,8 +72,9 @@ const ROLE = { 'ADMIN': 'Admin', 'FOCAL PERSON': 'Focal person', 'LIHAT': 'Lihat
 function renderSide(active) {
   side.hidden = false;
   const a = { cari: 'jadual', permit: 'jadual' }[active] || active;
-  const item = (r, ic, label) =>
-    `<a href="#/${r}" class="side-i${a === r ? ' on' : ''}"${a === r ? ' aria-current="page"' : ''}>${ic}<span>${label}</span></a>`;
+  const item = (r, ic, label, n = 0, cls = '') =>
+    `<a href="#/${r}" class="side-i${a === r ? ' on' : ''}"${a === r ? ' aria-current="page"' : ''}>${ic}<span>${label}</span>${n ? `<span class="side-c ${cls}" aria-label="${n} perkara">${n}</span>` : ''}</a>`;
+  const edit = canEdit();
   const u = state.user || {};
   const majlis = setting('nama majlis');
   const nama = state.ketua ? 'Paparan lihat sahaja' : u.name || u.email || 'Profil';
@@ -76,10 +85,15 @@ function renderSide(active) {
     <nav class="side-nav" aria-label="Menu utama">
       ${item('utama', sideIc(SIDE_IC.utama), 'Utama')}
       ${item('jadual', sideIc(SIDE_IC.jadual), 'Jadual DAFTAR')}
-      ${canEdit() ? item('tambah', I.plusc, 'Tambah permit') : ''}
+      ${edit ? item('betul', I.alert, 'Perlu dibetulkan', bilIsu()) : ''}
+      ${edit ? item('tambah', I.plusc, 'Tambah permit') : ''}
       ${item('hasil', I.chart, 'Hasil')}
     </nav>
     <div class="side-foot">
+      ${edit ? `<div class="side-sec">
+        ${item('tong', I.trash, 'Tong sampah', state.tong.length, 'mute')}
+        ${item('log', sideIc(SIDE_IC.log), 'Log aktiviti')}
+      </div>` : ''}
       <a href="#/profil" class="side-prof${a === 'profil' ? ' on' : ''}"${a === 'profil' ? ' aria-current="page"' : ''}>
         ${state.ketua ? '<img class="side-av" src="icons/icon-192.png" alt="" width="36" height="36">' : `<span class="side-av" aria-hidden="true">${esc(initials(u.name, u.email))}</span>`}
         <span class="side-bt"><span class="side-pn">${esc(nama)}</span><span class="side-sub">${esc(ROLE[state.role] || 'Profil')}</span></span>

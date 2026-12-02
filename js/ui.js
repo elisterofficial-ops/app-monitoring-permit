@@ -57,12 +57,25 @@ export function recordRow(r, { noJenis = false } = {}) {
 }
 
 let toastTimer;
-export function toast(msg, kind = '') {
+// aksi: { label, fn } untuk butang dalam toast, contohnya "Batal" selepas rekod dialih ke Tong sampah.
+export function toast(msg, kind = '', aksi = null) {
   const el = document.getElementById('toast');
   el.textContent = msg;
-  el.className = `toast show ${kind}`;
+  el.className = `toast show ${kind}${aksi ? ' aksi' : ''}`;
+  if (aksi) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-b';
+    b.textContent = aksi.label;
+    b.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      el.className = 'toast';
+      aksi.fn();
+    }, { once: true });
+    el.append(b);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = 'toast'; }, kind === 'err' ? 5200 : 3200);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, aksi ? 8000 : kind === 'err' ? 5200 : 3200);
 }
 
 export function openSheet(html, onMount, onClose) {

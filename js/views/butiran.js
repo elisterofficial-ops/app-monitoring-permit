@@ -5,6 +5,7 @@ import { esc, fmtDate, fmtLong, fmtMed, fmtRM, dayName, scase, tcase, waNumber, 
 import { state, chain, canEdit, updateRecord, deleteRecord, uploadPhoto, compressImage, namaSerupa } from '../store.js';
 import { header, empty, toast, busy, pickFile, getLocation, openSheet, jenisIcon, badge } from '../ui.js';
 import { scanPermit, confirmNumber } from './scan.js';
+import { sahkanPadam, toastPadam } from './padam.js';
 
 const clsOf = (s) => ({ 'SAH': 'ok', 'AKAN TAMAT': 'warn', 'TAMAT': 'bad' }[s] || 'mute');
 
@@ -58,21 +59,6 @@ function band(r) {
     s = 'Tarikh tamat belum diisi dalam rekod.';
   }
   return `<div class="band ${clsOf(r.status)}"><span class="band-t">${esc(t)}</span>${s ? `<span class="band-s">${s}</span>` : ''}</div>`;
-}
-
-// Pengesahan sebelum memadam: nyatakan apa yang hilang dan bahawa ia tidak boleh dibatalkan dalam app.
-function sahkanPadam(r) {
-  const refs = state.records.filter((x) => x.idLama === r.id).map((x) => x.id);
-  return new Promise((resolve) => {
-    let ok = false;
-    const close = openSheet(`<h2 class="h2">Padam rekod ini?</h2>
-      <p class="sub2" style="margin:0"><b>${esc(r.id)}</b> · ${esc(r.nama)}</p>
-      <p class="sub" style="margin:0">Rekod dibuang dari DAFTAR${r.dibayar ? ` dan kutipan berkurang ${esc(fmtRM(r.dibayar))}` : ''}.${refs.length ? ` Pautan pembaharuan dalam ${esc(refs.join(', '))} juga dibuang.` : ''} Tindakan ini tidak boleh dibatalkan dalam app.</p>
-      <button type="button" class="btn big" id="p-ok" style="background:var(--rose);color:#1f0a0a">${I.trash}Padam</button>
-      <button type="button" class="btn ghost wide" data-close>Batal</button>`, (sheet) => {
-      sheet.querySelector('#p-ok').addEventListener('click', () => { ok = true; close(); });
-    }, () => resolve(ok));
-  });
 }
 
 const pageLink = (x) => `#/permit/${encodeURIComponent(x.id)}`;
@@ -162,11 +148,12 @@ export function detailBody(r, { link = pageLink, btnsFirst = false } = {}) {
         ${serupa.map((x) => serupaItem(x, link)).join('')}
       </section>` : ''}
 
-      ${edit ? `<button type="button" class="btn ghost danger wide" data-act="padam" style="margin-top:8px">${I.trash}Padam rekod</button>` : ''}`;
+      ${edit ? `<a class="link center" href="#/log?id=${encodeURIComponent(r.id)}">Log aktiviti rekod ini</a>
+      <button type="button" class="btn ghost danger wide" data-act="padam">${I.trash}Padam rekod</button>` : ''}`;
 }
 
-// Tindakan butang dalam butiran. afterDelete: ke mana selepas rekod dipadam.
-export function bindDetail(el, r, ctx, { afterDelete = '#/cari' } = {}) {
+// Tindakan butang dalam butiran. afterDelete: ke mana selepas rekod dipadam. buka: alamat rekod (untuk Batal padam).
+export function bindDetail(el, r, ctx, { afterDelete = '#/cari', buka = (id) => `#/permit/${encodeURIComponent(id)}` } = {}) {
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -189,12 +176,13 @@ export function bindDetail(el, r, ctx, { afterDelete = '#/cari' } = {}) {
         toast(num ? `No. permit ${num} disimpan.` : 'Gambar permit disimpan.', 'ok');
         ctx.rerender();
       } else if (act === 'padam') {
-        if (!(await sahkanPadam(r))) return;
+        const ok = await sahkanPadam([r]);
+        if (!ok) return;
         busy(b, true, 'Memadam…');
-        await ctx.withAuth(() => deleteRecord(r.id));
-        toast(`Rekod ${r.id} dipadam.`, 'ok');
+        const res = await ctx.withAuth(() => deleteRecord(r.id, { sebab: ok.sebab }));
         history.replaceState(null, '', afterDelete);
         ctx.rerender();
+        toastPadam(res, [r.id], ctx, buka);
       } else if (act === 'permit' || act === 'gambar') {
         const file = await pickFile();
         if (!file) return;

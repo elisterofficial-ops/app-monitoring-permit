@@ -5,6 +5,7 @@ import { I } from '../icons.js';
 import { esc, fmtRM, fmtLong, fmtMed, fmtShort, fmtK, today, timeAgo, dayName, tcase, BULAN, BULAN_PENDEK, addMonths, ymd } from '../util.js';
 import { state, counts, perhatian, hasil, groupByJenis, canEdit } from '../store.js';
 import { initials, recordRow, groupHead, isWide, badge } from '../ui.js';
+import { senaraiIsu } from '../semak.js';
 
 const unitName = (u) => tcase(String(u).replace(/^UNIT\s+/i, ''));
 const permit = (r) => `#/jadual?id=${encodeURIComponent(r.id)}`;
@@ -58,7 +59,30 @@ function phone() {
         <span><span class="sub">Kutipan ${y}</span><br><span class="kutipan-v">${esc(fmtRM(h.total))}</span></span>
         <span class="small">Ikut unit</span>
       </a>
+      ${betulPhone()}
     </div>`;
+}
+
+// Bilangan perkara dalam Perlu dibetulkan (admin dan focal person sahaja).
+function betulPhone() {
+  if (!canEdit()) return '';
+  const n = senaraiIsu().aktif.length;
+  if (!n) return '';
+  return `<a class="kutipan" href="#/betul">
+      <span><span class="sub">Semakan data</span><br><span class="b">${n} perkara perlu dibetulkan</span></span>
+      <span class="small">Lihat</span>
+    </a>`;
+}
+
+const ISU_LABEL = { BAYARAN: 'Bayaran pelik', BERGANDA: 'Mungkin berganda', TARIKH: 'Tarikh salah' };
+function betulCard() {
+  if (!canEdit()) return '';
+  const { aktif } = senaraiIsu();
+  if (!aktif.length) return '';
+  return `<section class="card dcard">
+      <div><h2 class="h2">Perlu dibetulkan</h2><span class="sub">${aktif.length} perkara · <a href="#/betul">Lihat semua</a></span></div>
+      ${aktif.slice(0, 3).map((i) => `<a class="mini-i" href="#/betul"><span class="mini-m"><span class="mini-s up">${esc(ISU_LABEL[i.jenis])} · ${esc(i.ids.join(', '))}</span><span class="mini-n">${esc(i.r.nama)}</span></span></a>`).join('')}
+    </section>`;
 }
 
 // ---------- PC ----------
@@ -237,6 +261,7 @@ function pc() {
       <div class="dgrid">
         ${perluTable(list)}
         <div class="dcol">
+          ${betulCard()}
           ${bulanDepan()}
           ${bayaranTerkini()}
         </div>

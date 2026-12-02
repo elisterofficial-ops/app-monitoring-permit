@@ -6,6 +6,7 @@ import { esc, norm, debounce, tcase, scase, fmtMed, fmtNum, fmtRM, fmtDate, toNu
 import { state, canEdit, groupByJenis, updateMany, deleteMany } from '../store.js';
 import { toast, busy, openSheet, empty, jenisIcon, badge } from '../ui.js';
 import { detailBody, bindDetail, jenisTag } from './butiran.js';
+import { sahkanPadam, toastPadam } from './padam.js';
 
 const STATUS_F = [
   ['aktif', 'Aktif', (r) => r.status === 'SAH' || r.status === 'AKAN TAMAT' || r.status === 'TAMAT'],
@@ -186,23 +187,6 @@ function suntingSerentak(ids, ctx, done) {
   });
 }
 
-function sahkanPadamBanyak(rows) {
-  const jumlah = rows.reduce((t, r) => t + (r.dibayar || 0), 0);
-  const MAX = 6;
-  const senarai = rows.slice(0, MAX).map((r) => `<li><b>${esc(r.id)}</b> · ${esc(r.nama)}</li>`).join('')
-    + (rows.length > MAX ? `<li class="muted">dan ${rows.length - MAX} rekod lagi</li>` : '');
-  return new Promise((resolve) => {
-    let ok = false;
-    const close = openSheet(`<h2 class="h2">Padam ${rows.length} rekod?</h2>
-      <ul class="padam-l">${senarai}</ul>
-      <p class="sub" style="margin:0">Rekod dibuang dari DAFTAR${jumlah ? ` dan kutipan berkurang ${esc(fmtRM(jumlah))}` : ''}. Pautan pembaharuan yang menunjuk rekod ini juga dibuang. Tindakan ini tidak boleh dibatalkan dalam app.</p>
-      <button type="button" class="btn big" id="p-ok" style="background:var(--rose);color:#1f0a0a">${I.trash}Padam ${rows.length} rekod</button>
-      <button type="button" class="btn ghost wide" data-close>Batal</button>`, (sheet) => {
-      sheet.querySelector('#p-ok').addEventListener('click', () => { ok = true; close(); });
-    }, () => resolve(ok));
-  });
-}
-
 // ---------- Paparan ----------
 
 export default {
@@ -368,7 +352,7 @@ export default {
         all.indeterminate = on > 0 && on < order.length;
       }
       const panel = main.querySelector('#jd-panel');
-      if (panel) bindDetail(panel, r, ctx, { afterDelete: toQuery(p, { id: '' }) });
+      if (panel) bindDetail(panel, r, ctx, { afterDelete: toQuery(p, { id: '' }), buka: (id) => toQuery(p, { id }) });
       el.querySelector('#jd-foot').textContent = filtered.length
         ? `Menunjukkan ${shown} daripada ${filtered.length} rekod.${edit ? ' Klik dua kali pada Kawasan, Kuantiti atau Bayaran untuk sunting terus.' : ''}`
         : '';
@@ -545,11 +529,12 @@ export default {
       if (act === 'sunting') { suntingSerentak(ids, ctx, () => { sel = new Set(); draw(); }); return; }
       if (act === 'padam') {
         const rows = ids.map((id) => state.byId.get(id));
-        if (!(await sahkanPadamBanyak(rows))) return;
+        const ok = await sahkanPadam(rows);
+        if (!ok) return;
         busy(b, true, 'Memadam…');
         try {
-          const res = await ctx.withAuth(() => deleteMany(ids));
-          toast(res.cleared ? `${ids.length} rekod dikosongkan dalam DAFTAR.` : `${ids.length} rekod dipadam.`, 'ok');
+          const res = await ctx.withAuth(() => deleteMany(ids, { sebab: ok.sebab }));
+          toastPadam(res, ids, ctx);
           sel = new Set();
           if (ids.includes(p.id)) p.id = '';
           sync();

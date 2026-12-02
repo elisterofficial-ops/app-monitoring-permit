@@ -1,7 +1,8 @@
 import { I } from '../icons.js';
 import { esc, timeAgo, tcase } from '../util.js';
 import { CONFIG } from '../config.js';
-import { state, tetapanKetua, kunciSegar, segarKunci, hidupkanKunci, tukarKunci } from '../store.js';
+import { state, tetapanKetua, kunciSegar, segarKunci, hidupkanKunci, tukarKunci, canEdit } from '../store.js';
+import { senaraiIsu } from '../semak.js';
 import { hasToken } from '../google.js';
 import { header, initials, busy, toast, openSheet } from '../ui.js';
 import { installCard } from '../install.js';
@@ -29,6 +30,19 @@ function kadKetua() {
       </div>`;
   }
   return `<section class="card" id="kad-ketua"><h2 class="h2">Pautan lihat sahaja</h2>${isi}</section>`;
+}
+
+// Pautan ke skrin pengurusan data (admin dan focal person). Di PC, semuanya juga ada dalam menu tepi.
+function kadUrus() {
+  if (!canEdit()) return '';
+  const n = senaraiIsu().aktif.length;
+  const i = (href, tajuk, sub, kanan = '') => `<a class="row-i" href="${href}"><span class="row-m"><span class="row-n">${tajuk}</span><span class="row-s">${sub}</span></span>${kanan || I.chevron}</a>`;
+  return `<section class="rows" aria-labelledby="urus-h">
+      <div class="rows-h"><h2 class="h2" id="urus-h">Urus data</h2></div>
+      ${i('#/betul', 'Perlu dibetulkan', 'Bayaran pelik, rekod berganda, tarikh salah', n ? `<span class="badge warn">${n}</span>` : '')}
+      ${i('#/tong', 'Tong sampah', 'Rekod yang dipadam, boleh dipulihkan 30 hari', state.tong.length ? `<span class="badge mute">${state.tong.length}</span>` : '')}
+      ${i('#/log', 'Log aktiviti', 'Siapa tambah, sunting dan padam rekod')}
+    </section>`;
 }
 
 function sahkan(tajuk, teks, butang) {
@@ -117,6 +131,7 @@ export default {
           ${state.demo || state.ketua ? '' : `<a class="btn ghost sm" href="https://docs.google.com/spreadsheets/d/${esc(state.sheetId)}/edit" target="_blank" rel="noopener">${I.sheet}Buka Sheet</a>`}
         </div>
       </section>
+      ${kadUrus()}
       ${state.role === 'ADMIN' ? kadKetua() : ''}
       ${installCard()}
       <section class="card">
