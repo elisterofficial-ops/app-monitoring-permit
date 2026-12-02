@@ -20,12 +20,14 @@ import betul from './views/betul.js';
 import pemilik from './views/pemilik.js';
 import importx from './views/importx.js';
 import kelompok from './views/kelompok.js';
+import peta from './views/peta.js';
+import laporan from './views/laporan.js';
 import { bilIsu } from './semak.js';
 
 // 'ketua' ialah Utama: alamat pautan ketua dikekalkan supaya ikon di skrin utama iPhone membawa pautan itu.
 const VIEWS = {
   utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil,
-  tong, log, betul, pemilik, import: importx, kelompok,
+  tong, log, betul, pemilik, import: importx, kelompok, peta, laporan,
 };
 const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting', 'tong', 'log', 'betul', 'import', 'kelompok']);
 let app = document.getElementById('app');
@@ -92,6 +94,8 @@ function renderSide(active) {
       ${edit ? item('betul', I.alert, 'Perlu dibetulkan', bilIsu()) : ''}
       ${edit ? item('tambah', I.plusc, 'Tambah permit') : ''}
       ${item('hasil', I.chart, 'Hasil')}
+      ${item('laporan', I.doc, 'Laporan PDF')}
+      ${item('peta', I.pin, 'Peta premis')}
     </nav>
     <div class="side-foot">
       ${edit ? `<div class="side-sec">

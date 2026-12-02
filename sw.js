@@ -1,7 +1,7 @@
 // Service worker: simpan kod app supaya boleh dibuka tanpa internet.
 // Kod sentiasa diambil dari rangkaian dahulu (versi terbaru), simpanan hanya bila luar talian.
 // Data permit (Google API) tidak pernah disimpan di sini.
-const VERSION = 'amp-1.10.0';
+const VERSION = 'amp-1.11.0';
 const FONTS = 'amp-fonts';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -10,6 +10,8 @@ const SHELL = [
   'js/views/login.js', 'js/views/utama.js', 'js/views/cari.js', 'js/views/jadual.js', 'js/views/butiran.js', 'js/views/borang.js',
   'js/views/hasil.js', 'js/views/profil.js', 'js/views/scan.js', 'js/views/padam.js', 'js/views/tong.js', 'js/views/log.js', 'js/views/betul.js',
   'js/views/pemilik.js', 'js/views/importx.js', 'js/views/kelompok.js',
+  'js/unjuran.js', 'js/views/unjuran-v.js', 'js/views/peta.js', 'js/views/laporan.js',
+  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-32.png', 'icons/icon-180.png',
 ];
 

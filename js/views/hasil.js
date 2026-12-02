@@ -1,5 +1,6 @@
 import { esc, fmtRM, fmtNum, fmtK, BULAN, BULAN_PENDEK, today, scase, tcase } from '../util.js';
 import { years, hasil } from '../store.js';
+import { tabHasil, renderUnjuran, bindUnjuran } from './unjuran-v.js';
 
 const PALETTE = ['#22d3ee', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#60a5fa', '#f472b6', '#a3e635', '#94a3b8'];
 
@@ -24,6 +25,7 @@ function bulanRow(h, i, buka) {
 export default {
   nav: 'hasil',
   render(ctx) {
+    if (ctx.q.get('v') === 'unjuran') return renderUnjuran(ctx);
     const ys = years();
     const y = Number(ctx.q.get('tahun')) || ys[0];
     const h = hasil(y);
@@ -49,6 +51,7 @@ export default {
         <div><div class="sub">Semua unit Bahagian Penguatkuasa</div><h1 class="h1">Kutipan hasil</h1></div>
         <label class="year"><span class="sr">Tahun</span><select id="tahun">${ys.map((x) => `<option${x === y ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       </div>
+      ${tabHasil('kutipan')}
 
       <section class="card neon">
         <div class="sub">Jumlah ${y}</div>
@@ -89,6 +92,7 @@ export default {
     </div>`;
   },
   bind(el, ctx) {
+    if (ctx.q.get('v') === 'unjuran') { bindUnjuran(el, ctx); return; }
     el.querySelector('#tahun').addEventListener('change', (e) => ctx.go(`#/hasil?tahun=${e.target.value}`));
     const ys = years();
     const y = Number(ctx.q.get('tahun')) || ys[0];

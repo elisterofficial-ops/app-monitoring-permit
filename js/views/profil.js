@@ -1,7 +1,7 @@
 import { I } from '../icons.js';
 import { esc, timeAgo, tcase } from '../util.js';
 import { CONFIG } from '../config.js';
-import { state, tetapanKetua, kunciSegar, segarKunci, hidupkanKunci, tukarKunci, canEdit } from '../store.js';
+import { state, tetapanKetua, kunciSegar, segarKunci, hidupkanKunci, tukarKunci, canEdit, setting, tetapkanTetapan } from '../store.js';
 import { senaraiIsu } from '../semak.js';
 import { hasToken } from '../google.js';
 import { header, initials, busy, toast, openSheet } from '../ui.js';
@@ -42,8 +42,32 @@ function kadUrus() {
       ${i('#/betul', 'Perlu dibetulkan', 'Bayaran pelik, rekod berganda, tarikh salah', n ? `<span class="badge warn">${n}</span>` : '')}
       ${i('#/tong', 'Tong sampah', 'Rekod yang dipadam, boleh dipulihkan 30 hari', state.tong.length ? `<span class="badge mute">${state.tong.length}</span>` : '')}
       ${i('#/log', 'Log aktiviti', 'Siapa tambah, sunting dan padam rekod')}
-      ${i('#/pemilik', 'Pemilik', 'Semua permit setiap pemohon, gabung ejaan nama')}
       ${i('#/import', 'Import Excel', 'Tambah banyak permit dari fail Excel atau CSV')}
+    </section>`;
+}
+
+// Paparan tambahan untuk semua peranan. Di PC, semuanya juga ada dalam menu tepi.
+function kadPaparan() {
+  const i = (href, tajuk, sub) => `<a class="row-i" href="${href}"><span class="row-m"><span class="row-n">${tajuk}</span><span class="row-s">${sub}</span></span>${I.chevron}</a>`;
+  return `<section class="rows" aria-labelledby="lihat-h">
+      <div class="rows-h"><h2 class="h2" id="lihat-h">Paparan lain</h2></div>
+      ${i('#/pemilik', 'Pemilik', canEdit() ? 'Semua permit setiap pemohon, gabung ejaan nama' : 'Semua permit setiap pemohon')}
+      ${i('#/peta', 'Peta premis', 'Permit yang ada koordinat, berwarna ikut status')}
+      ${i('#/laporan', 'Laporan PDF', 'Ringkasan kutipan dan status permit untuk dicetak')}
+    </section>`;
+}
+
+// Emel ringkasan mingguan dihantar oleh skrip Google berasingan. App hanya hidupkan atau matikan melalui TETAPAN.
+const EMEL = 'Emel ringkasan mingguan';
+function kadEmel() {
+  const hidup = String(setting(EMEL) || '').trim().toUpperCase() === 'YA';
+  const fp = state.tetapan.users.filter((u) => u.peranan === 'FOCAL PERSON').length;
+  return `<section class="card" id="kad-emel">
+      <h2 class="h2">Emel ringkasan mingguan</h2>
+      <p class="sub2">Setiap Isnin pukul 8 pagi: permit tamat, akan tamat dalam 30 hari, kutipan minggu lepas dan rekod perlu dibetulkan. Dihantar kepada ${fp ? `${fp} focal person dalam TETAPAN` : 'pemilik Sheet sahaja (belum ada focal person dalam TETAPAN)'}.</p>
+      <div class="drow"><span class="dl">Status</span><span class="dv">${hidup ? '<span class="pill ok">Hidup</span>' : '<span class="pill mute">Mati</span>'}</span></div>
+      <div class="row-btns"><button type="button" class="btn ${hidup ? 'ghost' : 'primary'} sm" id="emel-tg">${hidup ? `${I.x}Matikan emel` : `${I.mail}Hidupkan emel`}</button></div>
+      <p class="sub2">Skrip emel perlu dipasang sekali dalam Google Apps Script oleh pemilik Sheet.</p>
     </section>`;
 }
 
@@ -133,8 +157,10 @@ export default {
           ${state.demo || state.ketua ? '' : `<a class="btn ghost sm" href="https://docs.google.com/spreadsheets/d/${esc(state.sheetId)}/edit" target="_blank" rel="noopener">${I.sheet}Buka Sheet</a>`}
         </div>
       </section>
+      ${kadPaparan()}
       ${kadUrus()}
       ${state.role === 'ADMIN' ? kadKetua() : ''}
+      ${state.role === 'ADMIN' ? kadEmel() : ''}
       ${installCard()}
       <section class="card">
         <div class="row-btns">
@@ -158,6 +184,18 @@ export default {
     }
     el.querySelector('#logout').addEventListener('click', () => ctx.logout());
     el.querySelector('#switch').addEventListener('click', () => ctx.switchSheet());
+    const tg = el.querySelector('#emel-tg');
+    if (tg) {
+      tg.addEventListener('click', async () => {
+        const hidup = String(setting(EMEL) || '').trim().toUpperCase() === 'YA';
+        busy(tg, true, 'Menyimpan…');
+        try {
+          await ctx.withAuth(() => tetapkanTetapan(EMEL, hidup ? 'TIDAK' : 'YA'));
+          toast(hidup ? 'Emel mingguan dimatikan' : 'Emel mingguan dihidupkan');
+          ctx.rerender();
+        } catch (err) { busy(tg, false); ctx.fail(err); }
+      });
+    }
     const kad = el.querySelector('#kad-ketua');
     if (!kad) return;
     kad.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) urusKetua(b, ctx); });

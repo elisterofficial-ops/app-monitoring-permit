@@ -869,6 +869,31 @@ async function saveSetting(keyword, value) {
   s.value = value;
 }
 
+// Tukar satu tetapan dalam TETAPAN (admin sahaja). Jika baris belum ada, ia ditambah di bawah tetapan terakhir.
+export async function tetapkanTetapan(label, nilai) {
+  const c = state.tcols;
+  if (c.label == null || c.nilai == null) throw new Error('Lajur "Tetapan" dan "Nilai" tiada dalam TETAPAN.');
+  const k = norm(label);
+  let s = state.tetapan.settings.find((x) => norm(x.label).includes(k));
+  const tulis = [];
+  if (!s) {
+    s = { label, value: '', row: Math.max(1, ...state.tetapan.settings.map((x) => x.row)) + 1 };
+    tulis.push({ range: `${TETAPAN}!${colLetter(c.label)}${s.row}`, values: [[label]] });
+  }
+  tulis.push({ range: `${TETAPAN}!${colLetter(c.nilai)}${s.row}`, values: [[nilai]] });
+  if (state.demo) {
+    const t = state._demoRaw.t;
+    while (t.length < s.row) t.push([]);
+    const row = t[s.row - 1];
+    row[c.label] = s.label;
+    row[c.nilai] = nilai;
+  } else {
+    await sheets.batchValues(state.sheetId, tulis);
+  }
+  if (!state.tetapan.settings.includes(s)) state.tetapan.settings.push(s);
+  s.value = nilai;
+}
+
 // Pautan ketua: ID skrip dan kunci ada dalam TETAPAN. Kunci kosong bermaksud pautan dimatikan.
 export function tetapanKetua() {
   const ada = state.tetapan.settings.some((x) => norm(x.label).includes('kuncipautanketua'));
