@@ -1,8 +1,9 @@
-// Butiran permit: nama, status yang jelas, maklumat penting dan butang besar.
+// Butiran permit: jenis permit, nama, status yang jelas, maklumat penting dan butang besar.
+// Kandungan yang sama dipakai dalam panel tepi Jadual DAFTAR di PC (detailBody dan bindDetail).
 import { I } from '../icons.js';
 import { esc, fmtDate, fmtLong, fmtMed, fmtRM, dayName, scase, tcase, waNumber, mapsUrl, BULAN, tempohLabel, STATUS } from '../util.js';
-import { state, chain, canEdit, updateRecord, deleteRecord, uploadPhoto, compressImage } from '../store.js';
-import { header, empty, toast, busy, pickFile, getLocation, openSheet } from '../ui.js';
+import { state, chain, canEdit, updateRecord, deleteRecord, uploadPhoto, compressImage, namaSerupa } from '../store.js';
+import { header, empty, toast, busy, pickFile, getLocation, openSheet, jenisIcon, badge } from '../ui.js';
 import { scanPermit, confirmNumber } from './scan.js';
 
 const clsOf = (s) => ({ 'SAH': 'ok', 'AKAN TAMAT': 'warn', 'TAMAT': 'bad' }[s] || 'mute');
@@ -74,52 +75,64 @@ function sahkanPadam(r) {
   });
 }
 
-function histItem(x) {
+const pageLink = (x) => `#/permit/${encodeURIComponent(x.id)}`;
+
+function histItem(x, link = pageLink) {
   const period = x.mula && x.tamat ? `${fmtMed(x.mula)} hingga ${fmtMed(x.tamat)}` : fmtMed(x.mula) || x.id;
   const label = (STATUS[x.status] && STATUS[x.status].label) || x.status;
   const sub = [x.id, label, x.dibayar != null ? fmtRM(x.dibayar) : ''].filter(Boolean).join(' · ');
-  return `<a href="#/permit/${encodeURIComponent(x.id)}" class="hist-i">
+  return `<a href="${link(x)}" class="hist-i">
     <span class="hist-m"><span class="hist-t">${esc(period)}</span><span class="hist-s">${esc(sub)}</span></span>${I.chevron}</a>`;
 }
 
-export default {
-  nav: 'cari',
-  render(ctx) {
-    const r = state.byId.get(String(ctx.arg || '').toUpperCase());
-    if (!r) return `<div class="page">${header('Butiran permit', { back: '#/cari' })}${empty('Rekod tidak dijumpai', 'Mungkin ID rekod telah ditukar dalam Sheet.')}</div>`;
-    const edit = canEdit();
-    const { prev, next } = chain(r);
-    const unit = r.unitKuantiti === 'lot' ? 'petak' : r.unitKuantiti || '';
-    const lokasi = [r.kawasan ? esc(tcase(r.kawasan)) : '', r.kedudukan ? `<span class="sub">${esc(r.kedudukan)}</span>` : ''].filter(Boolean).join('<br>');
-    const tempoh = r.status === 'REKOD' || (r.tempoh === 'SEKALI BAYAR' && !r.tamat)
-      ? (r.mula ? esc(fmtMed(r.mula)) : '-')
-      : r.mula && r.tamat ? `${esc(fmtMed(r.mula))} hingga ${esc(fmtMed(r.tamat))}` : '<span class="muted">Belum diisi</span>';
-    const bayar = r.dibayar != null
-      ? `${esc(fmtRM(r.dibayar))}${r.tarikhBayar ? `<br><span class="sub">${BULAN[r.tarikhBayar.getUTCMonth()]} ${r.tarikhBayar.getUTCFullYear()}</span>` : ''}`
-      : '<span class="muted">Belum diisi</span>';
-    const beza = r.jumlah != null && (r.dibayar == null || Math.abs(r.jumlah - r.dibayar) > 0.5);
+// Permit lain atas nama yang serupa, contohnya kaki lima dan parking atas nama syarikat yang sama.
+function serupaItem(x, link) {
+  const sub = [x.nama, x.kawasan ? tcase(x.kawasan) : ''].filter(Boolean).join(' · ');
+  return `<a href="${link(x)}" class="hist-i">
+    <span class="hist-m"><span class="hist-t">${esc(x.jenis)} · ${esc(x.id)}</span><span class="hist-s">${esc(sub)}</span></span>${badge(x.status)}</a>`;
+}
 
-    const btns = [];
-    const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
-    if (renew) btns.push(`<a class="bbtn primary wide" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui permit</a>`);
-    if (r.koordinat) btns.push(`<a class="bbtn${renew ? '' : ' primary'}" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Buka peta</a>`);
-    else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
-    if (r.permitAsal) btns.push(`<a class="bbtn" href="${esc(r.permitAsal)}" target="_blank" rel="noopener">${I.doc}Permit asal</a>`);
-    else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="permit">${I.camera}Gambar permit</button>`);
-    if (r.gambarLokasi) btns.push(`<a class="bbtn" href="${esc(r.gambarLokasi)}" target="_blank" rel="noopener">${I.image}Gambar lokasi</a>`);
-    else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="gambar">${I.camera}Gambar lokasi</button>`);
-    btns.push(`<a class="bbtn" href="https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
+const unitOf = (r) => (r.unitKuantiti === 'lot' ? 'petak' : r.unitKuantiti || '');
 
-    return `<div class="page">
-      <div class="ptop">
-        <a class="back" href="#/cari" data-back>${I.back}Kembali</a>
-        ${edit ? `<a class="icon-btn" href="#/sunting/${encodeURIComponent(r.id)}" aria-label="Sunting rekod">${I.edit}</a>` : ''}
-      </div>
-      <div class="ptitle">
-        <span class="sub">${esc(scase(r.jenis))} · ${esc(r.id)}</span>
-        <h1 class="h1">${esc(r.nama)}</h1>
-      </div>
-      ${band(r)}
+// Jenis permit ditulis besar di atas nama, supaya jelas ini permit parking, kaki lima atau lain-lain.
+export function jenisTag(r) {
+  const j = r.jenis || 'TIADA JENIS';
+  const label = /^(PERMIT|LESEN|LPKP)/.test(j) ? j : `PERMIT ${j}`;
+  const sub = [r.id, r.kuantiti ? `${r.kuantiti} ${unitOf(r)}`.trim() : ''].filter(Boolean).join(' · ');
+  return `<div class="jtag"><span class="jtag-ic">${jenisIcon(j)}</span><span class="jtag-t"><span class="jtag-n">${esc(label)}</span><span class="sub">${esc(sub)}</span></span></div>`;
+}
+
+// Jalur status, butang, maklumat, sejarah, permit atas nama serupa dan butang Padam.
+// link: alamat untuk rekod lain (halaman penuh di phone, panel di Jadual DAFTAR).
+// btnsFirst: butang di atas maklumat (panel PC), supaya Baharui terus nampak.
+export function detailBody(r, { link = pageLink, btnsFirst = false } = {}) {
+  const edit = canEdit();
+  const { prev, next } = chain(r);
+  const serupa = namaSerupa(r);
+  const unit = unitOf(r);
+  const lokasi = [r.kawasan ? esc(tcase(r.kawasan)) : '', r.kedudukan ? `<span class="sub">${esc(r.kedudukan)}</span>` : ''].filter(Boolean).join('<br>');
+  const tempoh = r.status === 'REKOD' || (r.tempoh === 'SEKALI BAYAR' && !r.tamat)
+    ? (r.mula ? esc(fmtMed(r.mula)) : '-')
+    : r.mula && r.tamat ? `${esc(fmtMed(r.mula))} hingga ${esc(fmtMed(r.tamat))}` : '<span class="muted">Belum diisi</span>';
+  const bayar = r.dibayar != null
+    ? `${esc(fmtRM(r.dibayar))}${r.tarikhBayar ? `<br><span class="sub">${BULAN[r.tarikhBayar.getUTCMonth()]} ${r.tarikhBayar.getUTCFullYear()}</span>` : ''}`
+    : '<span class="muted">Belum diisi</span>';
+  const beza = r.jumlah != null && (r.dibayar == null || Math.abs(r.jumlah - r.dibayar) > 0.5);
+
+  const btns = [];
+  const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
+  if (renew) btns.push(`<a class="bbtn primary wide" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui permit</a>`);
+  if (r.koordinat) btns.push(`<a class="bbtn${renew ? '' : ' primary'}" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Buka peta</a>`);
+  else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
+  if (r.permitAsal) btns.push(`<a class="bbtn" href="${esc(r.permitAsal)}" target="_blank" rel="noopener">${I.doc}Permit asal</a>`);
+  else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="permit">${I.camera}Gambar permit</button>`);
+  if (r.gambarLokasi) btns.push(`<a class="bbtn" href="${esc(r.gambarLokasi)}" target="_blank" rel="noopener">${I.image}Gambar lokasi</a>`);
+  else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="gambar">${I.camera}Gambar lokasi</button>`);
+  btns.push(`<a class="bbtn" href="https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
+
+  const bbtns = `<div class="bbtns">${btns.join('')}</div>`;
+  return `${band(r)}
+      ${btnsFirst ? bbtns : ''}
 
       <section class="card dl-card">
         ${row('No. permit', r.noPermit ? esc(r.noPermit) : '<span class="muted">Belum diisi</span>', !r.noPermit && edit ? ` <button type="button" class="mini" data-act="imbas">Imbas permit</button>` : '')}
@@ -137,62 +150,88 @@ export default {
         ${r.catatan ? row('Catatan', `<span class="sub" style="text-align:right">${esc(r.catatan)}</span>`) : ''}
       </section>
 
-      <div class="bbtns">${btns.join('')}</div>
+      ${btnsFirst ? '' : bbtns}
 
-      ${prev.length || next.length ? `<section style="display:flex;flex-direction:column;gap:8px">
-        ${next.length ? `<h2 class="h2">Permit lebih baharu</h2>${next.reverse().map(histItem).join('')}` : ''}
-        ${prev.length ? `<h2 class="h2">Permit terdahulu</h2>${prev.map(histItem).join('')}` : ''}
+      ${prev.length || next.length ? `<section class="hist">
+        ${next.length ? `<h2 class="h2">Permit lebih baharu</h2>${next.reverse().map((x) => histItem(x, link)).join('')}` : ''}
+        ${prev.length ? `<h2 class="h2">Permit terdahulu</h2>${prev.map((x) => histItem(x, link)).join('')}` : ''}
       </section>` : ''}
 
-      ${edit ? `<button type="button" class="btn ghost danger wide" data-act="padam" style="margin-top:8px">${I.trash}Padam rekod</button>` : ''}
+      ${serupa.length ? `<section class="hist">
+        <h2 class="h2">Permit lain atas nama serupa</h2>
+        ${serupa.map((x) => serupaItem(x, link)).join('')}
+      </section>` : ''}
+
+      ${edit ? `<button type="button" class="btn ghost danger wide" data-act="padam" style="margin-top:8px">${I.trash}Padam rekod</button>` : ''}`;
+}
+
+// Tindakan butang dalam butiran. afterDelete: ke mana selepas rekod dipadam.
+export function bindDetail(el, r, ctx, { afterDelete = '#/cari' } = {}) {
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    try {
+      if (act === 'lokasi') {
+        busy(b, true, 'Mengesan…');
+        const k = await getLocation();
+        await ctx.withAuth(() => updateRecord(r.id, { koordinat: k }));
+        toast('Lokasi disimpan.', 'ok');
+        ctx.rerender();
+      } else if (act === 'imbas') {
+        if (!ctx.readyNow()) return;
+        const res = await scanPermit(r.id);
+        if (!res) return;
+        const changes = r.permitAsal ? {} : { permitAsal: res.link };
+        const num = await confirmNumber(res.candidates);
+        if (num) changes.noPermit = num;
+        await ctx.withAuth(() => updateRecord(r.id, changes));
+        toast(num ? `No. permit ${num} disimpan.` : 'Gambar permit disimpan.', 'ok');
+        ctx.rerender();
+      } else if (act === 'padam') {
+        if (!(await sahkanPadam(r))) return;
+        busy(b, true, 'Memadam…');
+        await ctx.withAuth(() => deleteRecord(r.id));
+        toast(`Rekod ${r.id} dipadam.`, 'ok');
+        history.replaceState(null, '', afterDelete);
+        ctx.rerender();
+      } else if (act === 'permit' || act === 'gambar') {
+        const file = await pickFile();
+        if (!file) return;
+        busy(b, true, 'Memuat naik…');
+        const blob = await compressImage(file);
+        const label = act === 'permit' ? 'permit asal' : 'gambar lokasi';
+        const up = await ctx.withAuth(() => uploadPhoto(blob, `${r.id} - ${label}.jpg`));
+        await ctx.withAuth(() => updateRecord(r.id, act === 'permit' ? { permitAsal: up.webViewLink } : { gambarLokasi: up.webViewLink }));
+        toast('Gambar disimpan.', 'ok');
+        ctx.rerender();
+      }
+    } catch (err) {
+      busy(b, false);
+      ctx.fail(err);
+    }
+  });
+}
+
+export default {
+  nav: 'cari',
+  render(ctx) {
+    const r = state.byId.get(String(ctx.arg || '').toUpperCase());
+    if (!r) return `<div class="page">${header('Butiran permit', { back: '#/cari' })}${empty('Rekod tidak dijumpai', 'Mungkin ID rekod telah ditukar dalam Sheet.')}</div>`;
+    return `<div class="page">
+      <div class="ptop">
+        <a class="back" href="#/cari" data-back>${I.back}Kembali</a>
+        ${canEdit() ? `<a class="icon-btn" href="#/sunting/${encodeURIComponent(r.id)}" aria-label="Sunting rekod">${I.edit}</a>` : ''}
+      </div>
+      <div class="ptitle">
+        ${jenisTag(r)}
+        <h1 class="h1">${esc(r.nama)}</h1>
+      </div>
+      ${detailBody(r)}
     </div>`;
   },
   bind(el, ctx) {
     const r = state.byId.get(String(ctx.arg || '').toUpperCase());
-    if (!r) return;
-    el.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-act]');
-      if (!b) return;
-      const act = b.dataset.act;
-      try {
-        if (act === 'lokasi') {
-          busy(b, true, 'Mengesan…');
-          const k = await getLocation();
-          await ctx.withAuth(() => updateRecord(r.id, { koordinat: k }));
-          toast('Lokasi disimpan.', 'ok');
-          ctx.rerender();
-        } else if (act === 'imbas') {
-          if (!ctx.readyNow()) return;
-          const res = await scanPermit(r.id);
-          if (!res) return;
-          const changes = r.permitAsal ? {} : { permitAsal: res.link };
-          const num = await confirmNumber(res.candidates);
-          if (num) changes.noPermit = num;
-          await ctx.withAuth(() => updateRecord(r.id, changes));
-          toast(num ? `No. permit ${num} disimpan.` : 'Gambar permit disimpan.', 'ok');
-          ctx.rerender();
-        } else if (act === 'padam') {
-          if (!(await sahkanPadam(r))) return;
-          busy(b, true, 'Memadam…');
-          await ctx.withAuth(() => deleteRecord(r.id));
-          toast(`Rekod ${r.id} dipadam.`, 'ok');
-          history.replaceState(null, '', '#/cari');
-          ctx.rerender();
-        } else if (act === 'permit' || act === 'gambar') {
-          const file = await pickFile();
-          if (!file) return;
-          busy(b, true, 'Memuat naik…');
-          const blob = await compressImage(file);
-          const label = act === 'permit' ? 'permit asal' : 'gambar lokasi';
-          const up = await ctx.withAuth(() => uploadPhoto(blob, `${r.id} - ${label}.jpg`));
-          await ctx.withAuth(() => updateRecord(r.id, act === 'permit' ? { permitAsal: up.webViewLink } : { gambarLokasi: up.webViewLink }));
-          toast('Gambar disimpan.', 'ok');
-          ctx.rerender();
-        }
-      } catch (err) {
-        busy(b, false);
-        ctx.fail(err);
-      }
-    });
+    if (r) bindDetail(el, r, ctx);
   },
 };

@@ -6,14 +6,46 @@ export function badge(status) {
   return `<span class="badge ${statusCls(status)}">${esc((STATUS[status] && STATUS[status].label) || status || '-')}</span>`;
 }
 
+// Skrin lebar (PC): menu tepi, Utama versi PC dan Jadual DAFTAR. Di bawah lebar ini, susun atur phone.
+export const WIDE = window.matchMedia('(min-width: 1024px)');
+export const isWide = () => WIDE.matches;
+
+// Ikon setiap jenis permit, supaya kumpulan dalam senarai mudah dibezakan.
+const JENIS_IC = {
+  'PARKING': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7h3.5a3 3 0 0 1 0 6H10"/>',
+  'SIGNBOARD': '<rect x="3" y="4" width="18" height="10" rx="1.5"/><path d="M12 14v7M8 21h8"/>',
+  'FISHTAIL': '<path d="M6 21V3"/><path d="M6 4c3-1.5 5 1.5 8 0s4-1 4-1v9s-1-.5-4 1-5-1.5-8 0"/>',
+  'BANNER': '<path d="M5 21V4M5 4h13l-3 4 3 4H5"/>',
+  'KAKI LIMA': '<path d="M3 9l1.5-5h15L21 9M3 9h18M4 9v12h16V9M9 21v-6h6v6"/>',
+  'ROLLER SHUTTER': '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 7h16M4 11h16M4 15h16"/>',
+  'SEWAAN TERMINAL BAS': '<rect x="4" y="3" width="16" height="15" rx="2"/><path d="M4 11h16M8 21v-3M16 21v-3"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/>',
+  'LESEN HIBURAN': '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  'PESTA RIA': '<circle cx="12" cy="10" r="6"/><path d="M12 4v12M6 10h12M8 21l4-5 4 5"/>',
+  'LPKP': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 13l2 2 4-4"/>',
+  'GERAI': '<path d="M3 10l2-6h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 13v8h14v-8"/>',
+};
+
+export function jenisIcon(j) {
+  const k = String(j || '').toUpperCase();
+  const p = JENIS_IC[k] || (k.includes('BANNER') ? JENIS_IC.BANNER : k.includes('GERAI') ? JENIS_IC.GERAI : '');
+  if (!p) return I.doc;
+  return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+
+// Tajuk kumpulan jenis: ikon, nama jenis (huruf besar) dan bilangan. `kanan` untuk pautan "lagi" di hujung.
+export function groupHead(jenis, info, kanan = '') {
+  return `<div class="grp-h"><span class="grp-ic">${jenisIcon(jenis)}</span><span class="grp-n">${esc(jenis)}</span>${info ? `<span class="grp-c">${esc(info)}</span>` : ''}${kanan}</div>`;
+}
+
 // Satu baris permit: nama, jenis dan lokasi di kiri; status dan tarikh di kanan. Dipakai di Utama dan Cari.
-export function recordRow(r) {
+// noJenis: jenis tidak diulang dalam baris bila senarai sudah dikumpul ikut jenis.
+export function recordRow(r, { noJenis = false } = {}) {
   const cls = statusCls(r.status);
   const dim = r.status === 'DIPERBAHARUI' || r.status === 'SELESAI';
   const label = r.status === 'AKAN TAMAT' && r.baki != null ? `${r.baki} hari` : (STATUS[r.status] && STATUS[r.status].label) || r.status || '-';
   const lokasi = r.kawasan ? tcase(r.kawasan) : r.kedudukan ? tcase(r.kedudukan) : '';
   const qty = r.kuantiti && r.unitKuantiti ? `${r.kuantiti} ${r.unitKuantiti === 'lot' ? 'petak' : r.unitKuantiti}` : '';
-  const sub = [scase(r.jenis), lokasi, qty].filter(Boolean).join(' · ');
+  const sub = [noJenis ? r.id : scase(r.jenis), lokasi, qty].filter(Boolean).join(' · ');
   let bila = '';
   if (r.status === 'REKOD') bila = fmtMed(r.mula);
   else if (r.tempoh === 'SEKALI BAYAR' && !r.tamat) bila = 'Sekali bayar';

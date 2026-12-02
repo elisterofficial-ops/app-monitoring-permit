@@ -63,7 +63,7 @@ async function kongsi(b, ctx, act) {
   const link = pautanKetua(k);
   if (act === 'kongsi' && navigator.share) {
     try {
-      await navigator.share({ title: 'APP Monitoring Permit', text: 'APP Monitoring Permit (lihat sahaja, tanpa log masuk):', url: link });
+      await navigator.share({ title: 'Monitoring System SDC', text: 'Monitoring System SDC (lihat sahaja, tanpa log masuk):', url: link });
       return;
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -102,7 +102,7 @@ export default {
       ${header('Profil', { back: '#/utama' })}
       <section class="card prof">
         ${state.ketua ? `<img class="who-logo" src="icons/icon-192.png" alt="" width="56" height="56">
-        <div><div class="b">APP Monitoring Permit</div><div class="sub">Tanpa log masuk</div>
+        <div><div class="b">Monitoring System SDC</div><div class="sub">Tanpa log masuk</div>
         <span class="pill cyan">Lihat sahaja</span></div>`
     : `<span class="avatar lg">${esc(initials(u.name, u.email))}</span>
         <div><div class="b">${esc(u.name || u.email || '-')}</div><div class="sub">${esc(u.email || '')}</div>
@@ -126,7 +126,7 @@ export default {
           <button type="button" class="btn ghost sm danger" id="logout">${I.logout}Log keluar</button>`}
         </div>
       </section>
-      <div class="sub center">APP Monitoring Permit versi ${esc(CONFIG.version)}${state.demo ? ' · mod demo' : ''}</div>
+      <div class="sub center">Monitoring System SDC versi ${esc(CONFIG.version)}${state.demo ? ' · mod demo' : ''}</div>
     </div>`;
   },
   bind(el, ctx) {

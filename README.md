@@ -1,4 +1,4 @@
-# APP Monitoring Permit
+# Monitoring System SDC
 
 App telefon (PWA) untuk Bahagian Penguatkuasa memantau permit: hasil kutipan ikut unit dan bulan, carian permit, butiran permit dengan peta dan WhatsApp, tambah, ulang dan baharui permit, dan imbas nombor permit dari gambar. Permit yang akan tamat dan sudah tamat disenaraikan dalam Perlu perhatian.
 

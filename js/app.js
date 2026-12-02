@@ -1,21 +1,22 @@
-// Kerangka app: log masuk, penghala (router), navigasi bawah dan pengendalian ralat.
+// Kerangka app: log masuk, penghala (router), navigasi bawah (phone), menu tepi (PC) dan pengendalian ralat.
 import { I } from './icons.js';
 import { hasToken, signIn, signOut, AuthError } from './google.js';
-import { state, load, loadCache, hasCache, canEdit } from './store.js';
-import { toast, openSheet, busy } from './ui.js';
-import { parseSheetId } from './util.js';
+import { state, load, loadCache, hasCache, canEdit, setting } from './store.js';
+import { toast, openSheet, busy, initials, isWide, WIDE } from './ui.js';
+import { parseSheetId, esc, tcase } from './util.js';
 import { parseKetua, ketuaTersimpan, simpanKetua, buangKetua, samaKetua, PautanError } from './ketua.js';
 import { loginView } from './views/login.js';
 import { installCard } from './install.js';
 import utama from './views/utama.js';
 import cari from './views/cari.js';
+import jadual from './views/jadual.js';
 import butiran from './views/butiran.js';
 import borang from './views/borang.js';
 import hasil from './views/hasil.js';
 import profil from './views/profil.js';
 
 // 'ketua' ialah Utama: alamat pautan ketua dikekalkan supaya ikon di skrin utama iPhone membawa pautan itu.
-const VIEWS = { utama, ketua: utama, cari, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil };
+const VIEWS = { utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil };
 const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting']);
 let app = document.getElementById('app');
 
@@ -28,6 +29,7 @@ function freshApp() {
   return n;
 }
 const nav = document.getElementById('nav');
+const side = document.getElementById('side');
 const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 
 let started = false;
@@ -49,6 +51,40 @@ function renderNav(active, hidden) {
   nav.innerHTML = item('utama', 'home', 'Utama') + item('cari', 'search', 'Cari')
     + (canEdit() ? item('tambah', 'plusc', 'Tambah') : '')
     + item('hasil', 'chart', 'Hasil');
+}
+
+// Menu tepi di PC. Cari dan Butiran termasuk dalam Jadual DAFTAR.
+const SIDE_IC = {
+  utama: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  jadual: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+};
+const sideIc = (p) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const ROLE = { 'ADMIN': 'Admin', 'FOCAL PERSON': 'Focal person', 'LIHAT': 'Lihat sahaja', 'KETUA': 'Lihat sahaja' };
+
+function renderSide(active) {
+  side.hidden = false;
+  const a = { cari: 'jadual', permit: 'jadual' }[active] || active;
+  const item = (r, ic, label) =>
+    `<a href="#/${r}" class="side-i${a === r ? ' on' : ''}"${a === r ? ' aria-current="page"' : ''}>${ic}<span>${label}</span></a>`;
+  const u = state.user || {};
+  const majlis = setting('nama majlis');
+  const nama = state.ketua ? 'Paparan lihat sahaja' : u.name || u.email || 'Profil';
+  side.innerHTML = `<div class="side-brand">
+      <span class="side-logo" aria-hidden="true">SDC</span>
+      <span class="side-bt"><span class="side-name">Monitoring System SDC</span>${majlis ? `<span class="side-sub">${esc(tcase(majlis))}</span>` : ''}</span>
+    </div>
+    <nav class="side-nav" aria-label="Menu utama">
+      ${item('utama', sideIc(SIDE_IC.utama), 'Utama')}
+      ${item('jadual', sideIc(SIDE_IC.jadual), 'Jadual DAFTAR')}
+      ${canEdit() ? item('tambah', I.plusc, 'Tambah permit') : ''}
+      ${item('hasil', I.chart, 'Hasil')}
+    </nav>
+    <div class="side-foot">
+      <a href="#/profil" class="side-prof${a === 'profil' ? ' on' : ''}"${a === 'profil' ? ' aria-current="page"' : ''}>
+        ${state.ketua ? '<img class="side-av" src="icons/icon-192.png" alt="" width="36" height="36">' : `<span class="side-av" aria-hidden="true">${esc(initials(u.name, u.email))}</span>`}
+        <span class="side-bt"><span class="side-pn">${esc(nama)}</span><span class="side-sub">${esc(ROLE[state.role] || 'Profil')}</span></span>
+      </a>
+    </div>`;
 }
 
 const go = (hash) => { location.hash = hash; };
@@ -93,14 +129,20 @@ function route(keepScroll = false) {
     history.replaceState(null, '', '#/utama');
     r.name = 'utama';
   }
-  const view = VIEWS[r.name] || utama;
+  // Satu alamat untuk phone dan PC: Cari di phone menjadi Jadual DAFTAR di PC, dan sebaliknya.
+  let name = r.name;
+  if (name === 'cari' && isWide()) name = 'jadual';
+  else if (name === 'jadual' && !isWide()) name = 'cari';
+  const view = VIEWS[name] || utama;
   const ctx = makeCtx(r);
   const y = window.scrollY;
   try {
     const html = view.render(ctx);
     freshApp();
     app.innerHTML = html;
-    renderNav(r.name === 'profil' ? 'profil' : view.nav || r.name, view.hideNav);
+    const active = r.name === 'profil' ? 'profil' : view.nav || name;
+    renderNav(active, view.hideNav);
+    renderSide(active);
     if (view.bind) view.bind(app, ctx);
   } catch (e) {
     console.error(e);
@@ -108,7 +150,7 @@ function route(keepScroll = false) {
     app.innerHTML = `<div class="page"><div class="empty"><div class="empty-t">Skrin ini gagal dipaparkan</div><div class="sub">${String(e.message || e)}</div><a class="btn ghost" href="#/utama">Kembali ke Utama</a></div></div>`;
   }
   window.scrollTo(0, keepScroll ? y : 0);
-  document.title = 'APP Monitoring Permit';
+  document.title = 'Monitoring System SDC';
 }
 
 window.addEventListener('hashchange', () => {
@@ -118,6 +160,27 @@ window.addEventListener('hashchange', () => {
   if (stack.length > 1 && stack[stack.length - 2] === h) stack.pop();
   else stack.push(h);
   route();
+});
+
+// Tukar antara susun atur phone dan PC bila tetingkap dibesarkan atau dikecilkan.
+let wasWide = isWide();
+function onWidth() {
+  const w = isWide();
+  if (w === wasWide) return;
+  wasWide = w;
+  if (started) route(true);
+}
+WIDE.addEventListener('change', onWidth);
+window.addEventListener('resize', onWidth);
+
+// PC: kekunci / terus ke kotak carian.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !started || !isWide()) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (document.getElementById('sheet-root').classList.contains('open')) return;
+  e.preventDefault();
+  const inp = app.querySelector('[data-slash]');
+  if (inp) { inp.focus(); inp.select(); } else go('#/jadual');
 });
 
 // Butang kembali: guna sejarah dalam app jika ada, supaya carian tidak hilang.
@@ -247,6 +310,7 @@ function friendly(e) {
 function showLogin(error = '') {
   started = false;
   nav.hidden = true;
+  side.hidden = true;
   const needSheet = !state.sheetId;
   freshApp();
   app.innerHTML = loginView({ needSheet, hasCache: !!state.sheetId && hasCache(), error });
@@ -330,6 +394,7 @@ async function mulaKetua(k) {
 function showKetuaGagal(mesej, k) {
   started = false;
   nav.hidden = true;
+  side.hidden = true;
   freshApp();
   app.innerHTML = `<div class="page"><div class="empty"><div class="empty-t">Data belum dapat dimuatkan</div><div class="sub">${mesej}</div>
     <button type="button" class="btn primary" id="k-cuba">Cuba lagi</button></div></div>`;

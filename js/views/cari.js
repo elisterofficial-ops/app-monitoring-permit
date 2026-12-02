@@ -1,8 +1,9 @@
-// Cari: satu kotak carian, penapis status dan jenis, senarai baris yang mudah dibaca.
+// Cari (phone): satu kotak carian, penapis status dan jenis, senarai dikumpul ikut jenis permit.
+// Di PC, alamat #/cari dibuka sebagai Jadual DAFTAR.
 import { I } from '../icons.js';
 import { esc, norm, debounce, scase } from '../util.js';
-import { state } from '../store.js';
-import { recordRow, empty } from '../ui.js';
+import { state, groupByJenis } from '../store.js';
+import { recordRow, empty, groupHead } from '../ui.js';
 
 const FILTERS = [
   ['semua', 'Semua'],
@@ -18,11 +19,12 @@ const RANK = { 'TAMAT': 0, 'AKAN TAMAT': 1, 'SAH': 2, 'TIADA TARIKH': 3, 'REKOD'
 function match(r, f) {
   if (f === 'semua') return true;
   if (f === 'perhatian') return r.status === 'AKAN TAMAT' || r.status === 'TAMAT';
+  if (f === 'aktif') return r.status === 'SAH' || r.status === 'AKAN TAMAT' || r.status === 'TAMAT'; // dari Jadual DAFTAR di PC
   if (f === 'BERMUSIM') return r.tempoh === 'BERMUSIM';
   return r.status === f;
 }
 
-function search(q, f, j) {
+export function search(q, f, j) {
   const n = norm(q);
   let rows = state.records.filter((r) => match(r, f) && (!j || r.jenis === j));
   if (n) {
@@ -88,8 +90,16 @@ export default {
     const draw = () => {
       const rows = search(q, f, j);
       count.textContent = `${rows.length} permit dijumpai`;
+      // Kumpul ikut jenis supaya permit parking, kaki lima dan lain-lain tidak bercampur.
+      let left = limit;
+      const parts = [];
+      for (const g of groupByJenis(rows)) {
+        if (left <= 0) break;
+        parts.push(groupHead(g.jenis, String(g.rows.length)) + g.rows.slice(0, left).map((r) => recordRow(r, { noJenis: true })).join(''));
+        left -= g.rows.length;
+      }
       let html = rows.length
-        ? `<section class="rows" aria-label="Keputusan carian">${rows.slice(0, limit).map((r) => recordRow(r)).join('')}</section>`
+        ? `<section class="rows" aria-label="Keputusan carian">${parts.join('')}</section>`
         : empty('Tiada permit dijumpai', 'Cuba sebahagian nama sahaja, atau tukar penapis.');
       if (rows.length > limit) html += `<button type="button" class="btn ghost wide" data-more style="margin-top:12px">Tunjuk lagi (${rows.length - limit})</button>`;
       out.innerHTML = html;

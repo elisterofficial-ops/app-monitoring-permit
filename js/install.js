@@ -42,7 +42,7 @@ export function installCard({ title = true } = {}) {
   const copyBtn = `<button type="button" class="btn ghost sm" data-copy="${esc(appLink())}">${I.copy}Salin pautan app</button>`;
   let body = '';
   if (window.__ampInstall) {
-    body = `<button type="button" class="btn primary wide" data-install>${I.install}Pasang APP Monitoring Permit</button>`;
+    body = `<button type="button" class="btn primary wide" data-install>${I.install}Pasang Monitoring System SDC</button>`;
   } else if (isIOS) {
     const sl = sheetLink();
     if (inApp || iosOther) {

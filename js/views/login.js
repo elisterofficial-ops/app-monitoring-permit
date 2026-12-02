@@ -5,7 +5,7 @@ import { installCard } from '../install.js';
 export function loginView({ needSheet, hasCache, error = '' }) {
   return `<div class="login">
     <img class="login-logo" src="icons/icon-192.png" alt="" width="96" height="96">
-    <h1 class="h1">APP Monitoring Permit</h1>
+    <h1 class="h1">Monitoring System SDC</h1>
     <p class="sub">Pemantauan permit Bahagian Penguatkuasa</p>
     ${needSheet ? `<div class="fld"><label class="lbl" for="sheet-url">Pautan Google Sheet permit</label>
       <input id="sheet-url" class="inp" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off">

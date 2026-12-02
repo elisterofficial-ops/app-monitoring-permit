@@ -402,6 +402,42 @@ export function chain(r) {
   return { prev, next };
 }
 
+// Kumpul rekod ikut jenis permit, ikut susunan jenis dalam TETAPAN. Jenis yang tiada dalam TETAPAN di hujung.
+// Setiap kumpulan mengekalkan susunan rekod yang diberi.
+export function groupByJenis(rows) {
+  const order = state.tetapan.jenis.map((x) => x.jenis);
+  const rank = (j) => { const i = order.indexOf(j); return i < 0 ? 999 : i; };
+  const m = new Map();
+  for (const r of rows) {
+    const k = r.jenis || 'TIADA JENIS';
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(r);
+  }
+  return [...m.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .map(([jenis, list]) => ({ jenis, rows: list }));
+}
+
+// Permit lain atas nama yang serupa: satu nama ialah permulaan nama yang lain, tanpa SDN, BHD, PLT atau BERHAD.
+// Contoh: "SEN SEN" sepadan dengan "SEN SEN DEPARTMENTAL STORE SDN BHD". Sejarah pembaharuan rekod ini dan
+// rekod lama yang sudah diperbaharui tidak disenaraikan.
+const BUANG_NAMA = new Set(['SDN', 'BHD', 'PLT', 'BERHAD']);
+const tokNama = (n) => String(n || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter((t) => t && !BUANG_NAMA.has(t));
+const awalan = (a, b) => a.length <= b.length && a.every((t, i) => t === b[i]);
+
+export function namaSerupa(r, limit = 8) {
+  const a = tokNama(r.nama);
+  if (a.join('').length < 4) return [];
+  const { prev, next } = chain(r);
+  const skip = new Set([r.id, ...prev.map((x) => x.id), ...next.map((x) => x.id)]);
+  const RANK = { 'TAMAT': 0, 'AKAN TAMAT': 1, 'SAH': 2 };
+  return state.records
+    .filter((x) => !skip.has(x.id) && x.nama && x.status !== 'DIPERBAHARUI')
+    .filter((x) => { const b = tokNama(x.nama); return b.length && (awalan(a, b) || awalan(b, a)); })
+    .sort((x, y) => (RANK[x.status] ?? 3) - (RANK[y.status] ?? 3) || (y.tamat || y.mula || 0) - (x.tamat || x.mula || 0))
+    .slice(0, limit);
+}
+
 // Pemohon kerap: dikumpul ikut nama, rekod terbaru dahulu.
 export function frequent(limit = 8) {
   const m = new Map();
@@ -543,20 +579,25 @@ export async function updateRecord(id, changes) {
 const isOwner = () => !!(state.user && state.user.email && state.ownerEmail
   && state.user.email.toLowerCase() === state.ownerEmail.toLowerCase());
 
-export async function deleteRecord(id) {
-  const refs = state.records.filter((x) => x.idLama === id).map((x) => x.id);
+export const deleteRecord = (id) => deleteMany([id]);
+
+// Padam beberapa rekod serentak (Jadual DAFTAR di PC). Satu bacaan ID, satu tulisan, kemudian muat semula sekali.
+export async function deleteMany(list) {
+  const set = new Set(list);
+  const refs = state.records.filter((x) => set.has(x.idLama) && !set.has(x.id)).map((x) => x.id);
   if (state.demo) {
     const d = state._demoRaw.d;
     const iId = d[0].indexOf('ID Rekod');
     const iLama = d[0].indexOf('ID Rekod Terdahulu');
-    state._demoRaw.d = d.filter((row, n) => n === 0 || String(row[iId] || '').toUpperCase() !== id);
-    if (iLama >= 0) for (const row of state._demoRaw.d) if (String(row[iLama] || '').toUpperCase() === id) row[iLama] = '';
+    state._demoRaw.d = d.filter((row, n) => n === 0 || !set.has(String(row[iId] || '').toUpperCase()));
+    if (iLama >= 0) for (const row of state._demoRaw.d) if (set.has(String(row[iLama] || '').toUpperCase())) row[iLama] = '';
     applyRaw({ ...state._demoRaw, loadedAt: Date.now() });
     return { refs, cleared: false };
   }
   const ids = await freshIds();
-  const idx = ids.indexOf(id);
-  if (idx < 1) throw new Error(`Rekod ${id} tidak dijumpai dalam DAFTAR.`);
+  const rows = [...set].map((id) => ids.indexOf(id));
+  const hilang = [...set].filter((id, i) => rows[i] < 1);
+  if (hilang.length) throw new Error(`Rekod ${hilang.join(', ')} tidak dijumpai dalam DAFTAR. Muat semula dan cuba lagi.`);
   const cLama = state.cols.idLama;
   const pautan = [];
   if (cLama != null) {
@@ -570,8 +611,12 @@ export async function deleteRecord(id) {
   if (!cleared) {
     const meta = state.meta || await sheets.meta(state.sheetId);
     const sh = meta.sheets.find((x) => x.properties.title === DAFTAR);
+    // Dari bawah ke atas supaya nombor baris yang belum dipadam tidak beralih.
+    const reqs = [...rows].sort((a, b) => b - a).map((idx) => ({
+      deleteDimension: { range: { sheetId: sh.properties.sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } },
+    }));
     try {
-      await sheets.batchUpdate(state.sheetId, [{ deleteDimension: { range: { sheetId: sh.properties.sheetId, dimension: 'ROWS', startIndex: idx, endIndex: idx + 1 } } }]);
+      await sheets.batchUpdate(state.sheetId, reqs);
     } catch (e) {
       if (!e.status || e.status >= 500) throw e;
       cleared = true;
@@ -579,10 +624,35 @@ export async function deleteRecord(id) {
   }
   if (cleared) {
     const n = Math.max(...INPUT_KEYS.map((k) => state.cols[k]).filter((x) => x != null)) + 1;
-    await sheets.batchValues(state.sheetId, [{ range: `${DAFTAR}!A${idx + 1}:${colLetter(n - 1)}${idx + 1}`, values: [new Array(n).fill('')] }]);
+    await sheets.batchValues(state.sheetId, rows.map((idx) => ({
+      range: `${DAFTAR}!A${idx + 1}:${colLetter(n - 1)}${idx + 1}`, values: [new Array(n).fill('')],
+    })));
   }
   await load();
   return { refs, cleared };
+}
+
+// Ubah medan yang sama pada beberapa rekod serentak (Sunting serentak dan sunting terus dalam Jadual).
+export async function updateMany(list, changes) {
+  const data = { ...changes };
+  delete data.id;
+  if (!list.length || !Object.keys(data).length) return;
+  if (state.demo) {
+    for (const id of list) {
+      const r = state.byId.get(id);
+      if (r) { Object.assign(r, data); computeDerived(r); }
+    }
+    return;
+  }
+  const ids = await freshIds();
+  const ranges = [];
+  for (const id of list) {
+    const idx = ids.indexOf(id);
+    if (idx < 1) throw new Error(`Rekod ${id} tidak dijumpai dalam DAFTAR. Muat semula dan cuba lagi.`);
+    ranges.push(...cellRanges(idx + 1, data));
+  }
+  await sheets.batchValues(state.sheetId, ranges);
+  await load();
 }
 
 function blankRecord() {
