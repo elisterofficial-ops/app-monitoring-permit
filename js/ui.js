@@ -39,7 +39,7 @@ export function groupHead(jenis, info, kanan = '') {
 
 // Satu baris permit: nama, jenis dan lokasi di kiri; status dan tarikh di kanan. Dipakai di Utama dan Cari.
 // noJenis: jenis tidak diulang dalam baris bila senarai sudah dikumpul ikut jenis.
-export function recordRow(r, { noJenis = false } = {}) {
+export function recordRow(r, { noJenis = false, tambahan = '' } = {}) {
   const cls = statusCls(r.status);
   const dim = r.status === 'DIPERBAHARUI' || r.status === 'SELESAI';
   const label = r.status === 'AKAN TAMAT' && r.baki != null ? `${r.baki} hari` : (STATUS[r.status] && STATUS[r.status].label) || r.status || '-';
@@ -51,7 +51,7 @@ export function recordRow(r, { noJenis = false } = {}) {
   else if (r.tempoh === 'SEKALI BAYAR' && !r.tamat) bila = 'Sekali bayar';
   else bila = fmtMed(r.tamat);
   return `<a class="row-i${dim ? ' dim' : ''}" href="#/permit/${encodeURIComponent(r.id)}">
-    <span class="row-m"><span class="row-n">${esc(r.nama)}</span><span class="row-s">${esc(sub)}</span></span>
+    <span class="row-m"><span class="row-n">${esc(r.nama)}</span><span class="row-s">${esc(sub)}</span>${tambahan ? `<span class="row-s baru">${esc(tambahan)}</span>` : ''}</span>
     <span class="row-r"><span class="badge ${cls}">${esc(label)}</span>${bila ? `<span class="row-d">${esc(bila)}</span>` : ''}</span>
   </a>`;
 }

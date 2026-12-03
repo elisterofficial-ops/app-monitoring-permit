@@ -34,6 +34,8 @@ export const state = {
   pemilik: [],
   loadedAt: 0,
   offline: false,
+  versi: '', // versi fail Sheet (Drive) semasa data dimuat
+  tanda: '', // cap ringkas kandungan data, untuk tahu sama ada data benar-benar berubah
 };
 
 const COLS = {
@@ -313,15 +315,31 @@ async function loadKetua() {
   const j = await ambilDataKetua(state.ketua);
   const raw = { d: j.d, t: j.t, s: [], user: { email: '', name: 'Paparan lihat sahaja', photo: '' }, ownerEmail: '', title: j.title || '', loadedAt: Date.now() };
   applyRaw(raw);
+  state.tanda = capData(raw);
   state.offline = false;
   saveCache(raw);
 }
 
+// Cap ringkas (djb2) kandungan data mentah.
+function capData(raw) {
+  const s = JSON.stringify([raw.d, raw.t, raw.x || {}]);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return `${s.length}:${h >>> 0}`;
+}
+
+// Muat yang bermula lebih awal tidak boleh menimpa data dari muat yang lebih baru
+// (contohnya semakan data langsung yang perlahan selesai selepas awak sendiri menyimpan rekod).
+let muatKe = 0;
+let muatDipakai = 0;
+
 export async function load() {
   if (state.ketua) return loadKetua();
   if (state.demo) return loadDemo();
+  const no = ++muatKe;
   const id = state.sheetId;
-  const meta = await sheets.meta(id);
+  // Versi dibaca sebelum data, jadi data yang dimuat sekurang-kurangnya sebaru versi ini.
+  const [meta, fv] = await Promise.all([sheets.meta(id), drive.file(id, 'version').catch(() => null)]);
   state.meta = meta;
   const titles = meta.sheets.map((x) => x.properties.title);
   if (!titles.includes(DAFTAR) || !titles.includes(TETAPAN)) {
@@ -344,10 +362,22 @@ export async function load() {
   const x = {};
   extra.forEach((k, i) => { x[k] = v[2 + i]; });
   const raw = { d: v[0], t: v[1], s: [], x, user: state.user, ownerEmail: state.ownerEmail, title: meta.properties.title, loadedAt: Date.now() };
+  if (no < muatDipakai) return;
+  muatDipakai = no;
   applyRaw(raw);
+  state.versi = (fv && fv.version) || '';
+  state.tanda = capData(raw);
   state.offline = false;
   saveCache(raw);
   jadualBersih();
+}
+
+// Versi fail Sheet dari Drive. Nombor ini naik setiap kali sesiapa menulis ke Sheet, jadi ia cara murah
+// (satu permintaan kecil) untuk tahu sama ada ada data baharu tanpa membaca seluruh DAFTAR.
+export async function versiSheet() {
+  if (state.demo) return String(state._demoVer || 0);
+  const f = await drive.file(state.sheetId, 'version');
+  return (f && f.version) || '';
 }
 
 // Tong sampah dibersihkan sekali-sekala (rekod lebih 30 hari), oleh admin atau focal person, di belakang.
@@ -367,6 +397,8 @@ async function loadDemo() {
   }
   const raw = state._demoRaw;
   applyRaw({ ...raw, loadedAt: Date.now() });
+  state.versi = String(state._demoVer || 0);
+  state.tanda = capData(raw);
   state.offline = false;
 }
 
@@ -611,7 +643,7 @@ function demoBaris(id) {
   const i = state.cols.id;
   return d.find((row, n) => n > 0 && String(row[i] || '').toUpperCase() === id);
 }
-const demoMuat = () => applyRaw({ ...state._demoRaw, loadedAt: Date.now() });
+const demoMuat = () => { applyRaw({ ...state._demoRaw, loadedAt: Date.now() }); state.tanda = capData(state._demoRaw); };
 
 // ID yang pernah dipakai, termasuk rekod dalam Tong sampah, supaya ID lama tidak diberi kepada rekod baru.
 const idTong = () => state.tong.map((t) => t.id);

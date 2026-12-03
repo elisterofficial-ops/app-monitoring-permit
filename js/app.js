@@ -1,9 +1,9 @@
 // Kerangka app: log masuk, penghala (router), navigasi bawah (phone), menu tepi (PC) dan pengendalian ralat.
 import { I } from './icons.js';
 import { hasToken, signIn, signOut, AuthError } from './google.js';
-import { state, load, loadCache, hasCache, canEdit, setting } from './store.js';
+import { state, load, loadCache, hasCache, canEdit, setting, versiSheet } from './store.js';
 import { toast, openSheet, busy, initials, isWide, WIDE } from './ui.js';
-import { parseSheetId, esc, tcase } from './util.js';
+import { parseSheetId, esc, tcase, scase } from './util.js';
 import { parseKetua, ketuaTersimpan, simpanKetua, buangKetua, samaKetua, PautanError } from './ketua.js';
 import { loginView } from './views/login.js';
 import { installCard } from './install.js';
@@ -48,6 +48,7 @@ const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSe
 
 let started = false;
 const stack = [];
+if (DEMO) window.__ampDemo = { state };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -141,6 +142,8 @@ function makeCtx(r) {
     logout,
     switchSheet,
     keluarKetua,
+    // Skrin yang boleh dikemas kini di tempat (tanpa dilukis semula) bila data langsung berubah.
+    onSegar: (fn) => { segarSkrin = fn; },
   };
 }
 
@@ -170,11 +173,13 @@ function route(keepScroll = false) {
   const view = VIEWS[name] || utama;
   const ctx = makeCtx(r);
   const y = window.scrollY;
+  segarSkrin = null;
   try {
     const html = view.render(ctx);
     freshApp();
     app.innerHTML = html;
     const active = r.name === 'profil' ? 'profil' : view.nav || name;
+    navAktif = active;
     renderNav(active, view.hideNav);
     renderSide(active);
     if (view.bind) view.bind(app, ctx);
@@ -332,6 +337,146 @@ function start() {
   stack.length = 0;
   stack.push(location.hash);
   route();
+  mulaLangsung();
+}
+
+// ---------- Data langsung ----------
+// Bila app sedang dibuka di skrin, versi Sheet disemak setiap 8 saat. Jika orang lain (contohnya dari phone)
+// menulis ke Sheet, data dimuat semula dan skrin dikemas kini sendiri. Sebagai sandaran, data dibaca penuh
+// setiap 2 minit. Pautan ketua tiada versi, jadi data dibaca penuh setiap minit.
+const SEMAK_MS = 8000;
+const PENUH_MS = 120000;
+const PENUH_KETUA_MS = 60000;
+// Skrin yang selamat dilukis semula. Borang, peta, laporan, kadar dan pengguna tidak diganggu semasa digunakan:
+// data baharu dimuat bila awak beralih ke skrin lain.
+const LUKIS_SEMULA = new Set(['utama', 'ketua', 'permit', 'hasil', 'tong', 'log', 'betul', 'pemilik', 'profil']);
+let segarSkrin = null;
+let navAktif = 'utama';
+let langsungMasa = null;
+let langsungJeda = false;
+let semakSibuk = false;
+let akhirPenuh = Date.now();
+let langsungTimer = 0;
+
+function umumLangsung() {
+  state.langsung = { masa: langsungMasa, jeda: langsungJeda };
+  window.dispatchEvent(new CustomEvent('amp-langsung'));
+}
+
+function mulaLangsung() {
+  if (langsungTimer) return;
+  langsungTimer = setInterval(() => semakLangsung(), SEMAK_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) semakLangsung(); });
+  window.addEventListener('focus', () => semakLangsung());
+  window.addEventListener('online', () => semakLangsung());
+}
+
+function bolehSegar() {
+  if (!started || document.hidden) return false;
+  if (document.getElementById('sheet-root').classList.contains('open')) return false;
+  const a = document.activeElement;
+  const dalam = a && a !== document.body && app.contains(a);
+  if (dalam && a.matches('.cell-inp')) return false;
+  if (segarSkrin) return true;
+  if (dalam && (a.matches('select') || (a.matches('input, textarea') && a.value))) return false;
+  return LUKIS_SEMULA.has(parseHash().name);
+}
+
+async function semakLangsung() {
+  if (!started || semakSibuk || document.hidden || !navigator.onLine) return;
+  if (langsungJeda) {
+    if (!hasToken()) return;
+    sambungLangsung(false);
+  }
+  if (!state.demo && !state.ketua && !hasToken()) { jedaLangsung(); return; }
+  semakSibuk = true;
+  try {
+    const penuh = Date.now() - akhirPenuh >= (state.ketua ? PENUH_KETUA_MS : PENUH_MS);
+    let berubah = penuh;
+    if (!state.ketua) {
+      const v = await versiSheet();
+      if (v && v !== state.versi) berubah = true;
+    }
+    langsungMasa = new Date();
+    if (berubah && bolehSegar()) {
+      const tanda = state.tanda;
+      const lama = new Set(state.records.map((r) => r.id));
+      await load();
+      akhirPenuh = Date.now();
+      langsungMasa = new Date();
+      if (state.tanda !== tanda) {
+        lukisLangsung();
+        beritahuBaru(lama);
+      }
+    }
+    umumLangsung();
+  } catch (e) {
+    if (e instanceof AuthError) jedaLangsung();
+    else if (e instanceof PautanError) keluarKetua(e.message);
+    else console.warn('Semakan data langsung gagal', e);
+  } finally {
+    semakSibuk = false;
+  }
+}
+
+function lukisLangsung() {
+  if (segarSkrin) {
+    try { segarSkrin(); } catch (e) { console.error(e); route(true); return; }
+    renderSide(navAktif);
+    return;
+  }
+  route(true);
+}
+
+// Permit yang masuk dari peranti lain.
+function beritahuBaru(lama) {
+  const baru = state.records.filter((r) => !lama.has(r.id));
+  if (!baru.length) return;
+  if (baru.length === 1) {
+    const r = baru[0];
+    toast(`Permit baharu masuk: ${r.nama} (${scase(r.jenis)})`, 'ok', {
+      label: 'Lihat',
+      fn: () => go(isWide() ? `#/jadual?id=${encodeURIComponent(r.id)}` : `#/permit/${encodeURIComponent(r.id)}`),
+    });
+  } else {
+    toast(`${baru.length} permit baharu masuk.`, 'ok', { label: 'Lihat', fn: () => go('#/jadual?status=baharu&kumpul=tiada&sort=ditambah&dir=desc') });
+  }
+}
+
+// Sesi Google tamat (setiap sejam): semakan berhenti dan butang sambung semula dipaparkan.
+function jedaLangsung() {
+  if (langsungJeda) return;
+  langsungJeda = true;
+  umumLangsung();
+  let el = document.getElementById('langsung-jeda');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'langsung-jeda';
+    el.className = 'langsung-jeda';
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.innerHTML = '<span><b>Data tidak dikemas kini.</b> Sesi Google tamat selepas sejam.</span><button type="button" class="toast-b" id="lj-b">Sambung semula</button>';
+  el.hidden = false;
+  el.querySelector('#lj-b').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    busy(b, true, 'Menyambung…');
+    try {
+      await signIn();
+      sambungLangsung(true);
+    } catch (err) {
+      busy(b, false);
+      toast(err.message, 'err');
+    }
+  });
+}
+
+function sambungLangsung(semakTerus) {
+  langsungJeda = false;
+  const el = document.getElementById('langsung-jeda');
+  if (el) el.hidden = true;
+  umumLangsung();
+  if (semakTerus) { akhirPenuh = 0; semakLangsung(); }
 }
 
 function friendly(e) {

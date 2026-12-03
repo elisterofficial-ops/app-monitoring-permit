@@ -1,12 +1,14 @@
 // Cari (phone): satu kotak carian, penapis status dan jenis, senarai dikumpul ikut jenis permit.
 // Di PC, alamat #/cari dibuka sebagai Jadual DAFTAR.
 import { I } from '../icons.js';
-import { esc, norm, debounce, scase } from '../util.js';
+import { esc, norm, debounce, scase, fmtShort, fmtJam } from '../util.js';
 import { state, groupByJenis } from '../store.js';
 import { recordRow, empty, groupHead } from '../ui.js';
+import { baharu, isBaharu, infoBaharu, muatBaharu, HARI_BAHARU } from '../baharu.js';
 
 const FILTERS = [
   ['semua', 'Semua'],
+  ['baharu', 'Baharu'],
   ['perhatian', 'Perlu tindakan'],
   ['SAH', 'Sah'],
   ['AKAN TAMAT', 'Akan tamat'],
@@ -21,6 +23,7 @@ function match(r, f) {
   if (f === 'perhatian') return r.status === 'AKAN TAMAT' || r.status === 'TAMAT';
   if (f === 'aktif') return r.status === 'SAH' || r.status === 'AKAN TAMAT' || r.status === 'TAMAT'; // dari Jadual DAFTAR di PC
   if (f === 'BERMUSIM') return r.tempoh === 'BERMUSIM';
+  if (f === 'baharu') return isBaharu(r);
   return r.status === f;
 }
 
@@ -29,6 +32,11 @@ export function search(q, f, j) {
   let rows = state.records.filter((r) => match(r, f) && (!j || r.jenis === j));
   if (n) {
     rows = rows.filter((r) => norm([r.nama, r.noPermit, r.id, r.idLama, r.kawasan, r.kedudukan, r.pengurus, r.jenis].join('|')).includes(n));
+  }
+  // Baharu: terbaru di atas.
+  if (f === 'baharu') {
+    const masa = (r) => { const b = infoBaharu(r); return b && b.bila ? b.bila.getTime() : 0; };
+    return rows.sort((a, b) => masa(b) - masa(a));
   }
   return rows.sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3)
     || (a.status === 'AKAN TAMAT' ? (a.baki ?? 0) - (b.baki ?? 0) : (b.tamat || b.mula || 0) - (a.tamat || a.mula || 0)));
@@ -54,7 +62,7 @@ export default {
         <button type="button" class="clear" aria-label="Kosongkan carian" ${q ? '' : 'hidden'}>${I.x}</button>
       </div>
       <div class="chips" role="group" aria-label="Tapis status">
-        ${FILTERS.map(([k, l]) => `<button type="button" class="chip${k === f ? ' on' : ''}" data-f="${esc(k)}" aria-pressed="${k === f}">${l}</button>`).join('')}
+        ${FILTERS.filter(([k]) => !(k === 'baharu' && state.ketua)).map(([k, l]) => `<button type="button" class="chip${k === f ? ' on' : ''}" data-f="${esc(k)}" aria-pressed="${k === f}">${l}</button>`).join('')}
       </div>
       <div class="cari-bar">
         <span class="count" id="count"></span>
@@ -89,6 +97,19 @@ export default {
 
     const draw = () => {
       const rows = search(q, f, j);
+      if (f === 'baharu') {
+        count.textContent = baharu() ? `${rows.length} permit ditambah dalam ${HARI_BAHARU} hari lepas` : 'Membaca log aktiviti…';
+        // Senarai rata, terbaru di atas, dengan masa dan nama yang menambah.
+        let html = rows.length
+          ? `<section class="rows" aria-label="Permit baharu">${rows.slice(0, limit).map((r) => {
+            const b = infoBaharu(r);
+            return recordRow(r, { tambahan: b && b.bila ? `Ditambah ${fmtShort(b.bila)}, ${fmtJam(b.bila)}${b.oleh ? ` · ${b.oleh}` : ''}` : '' });
+          }).join('')}</section>`
+          : baharu() ? empty('Tiada permit baharu', `Tiada permit ditambah melalui app dalam ${HARI_BAHARU} hari lepas.`) : '';
+        if (rows.length > limit) html += `<button type="button" class="btn ghost wide" data-more style="margin-top:12px">Tunjuk lagi (${rows.length - limit})</button>`;
+        out.innerHTML = html;
+        return;
+      }
       count.textContent = `${rows.length} permit dijumpai`;
       // Kumpul ikut jenis supaya permit parking, kaki lima dan lain-lain tidak bercampur.
       let left = limit;
@@ -141,7 +162,14 @@ export default {
     out.addEventListener('click', (e) => {
       if (e.target.closest('[data-more]')) { limit += 60; draw(); }
     });
+    // Data berubah di peranti lain: senarai dikemas kini di tempat, carian dan penapis kekal.
+    const segarBaharu = () => {
+      const sebelum = baharu();
+      muatBaharu().then((m) => { if (el.isConnected && m !== sebelum) draw(); });
+    };
+    ctx.onSegar(() => { draw(); segarBaharu(); });
     draw();
+    segarBaharu();
     if (!q && !ctx.q.get('status')) input.focus({ preventScroll: true });
   },
 };

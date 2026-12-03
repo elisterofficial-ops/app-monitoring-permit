@@ -2,15 +2,17 @@
 // sunting terus dalam sel, pilih beberapa rekod untuk tindakan serentak, eksport, dan butiran di panel tepi.
 // Pautan lihat sahaja dan akaun LIHAT: tiada sunting, tiada tindakan serentak dan tiada eksport.
 import { I } from '../icons.js';
-import { esc, norm, debounce, tcase, scase, fmtMed, fmtNum, fmtRM, fmtDate, toNum, today, fromIso } from '../util.js';
+import { esc, norm, debounce, tcase, scase, fmtMed, fmtNum, fmtRM, fmtDate, fmtShort, fmtJam, toNum, today, fromIso } from '../util.js';
 import { state, canEdit, groupByJenis, updateMany, deleteMany } from '../store.js';
 import { toast, busy, openSheet, empty, jenisIcon, badge } from '../ui.js';
 import { detailBody, bindDetail, jenisTag } from './butiran.js';
 import { sahkanPadam, toastPadam } from './padam.js';
+import { baharu, isBaharu, infoBaharu, muatBaharu, HARI_BAHARU } from '../baharu.js';
 
 const STATUS_F = [
   ['aktif', 'Aktif', (r) => r.status === 'SAH' || r.status === 'AKAN TAMAT' || r.status === 'TAMAT'],
   ['perhatian', 'Perlu tindakan', (r) => r.status === 'AKAN TAMAT' || r.status === 'TAMAT'],
+  ['baharu', 'Baharu', isBaharu],
   ['SAH', 'Sah', (r) => r.status === 'SAH'],
   ['AKAN TAMAT', 'Akan tamat', (r) => r.status === 'AKAN TAMAT'],
   ['TAMAT', 'Tamat', (r) => r.status === 'TAMAT'],
@@ -25,7 +27,10 @@ const SORTS = {
   tamat: (r) => (r.tamat ? r.tamat.getTime() : null),
   dibayar: (r) => r.dibayar,
   status: (r) => RANK[r.status] ?? 3,
+  ditambah: (r) => { const b = infoBaharu(r); return b && b.bila ? b.bila.getTime() : null; },
 };
+// Pautan ketua tidak boleh membaca log aktiviti, jadi tiada penapis Baharu.
+const statusF = () => (state.ketua ? STATUS_F.filter(([k]) => k !== 'baharu') : STATUS_F);
 const PER_GROUP = 30;
 const PER_FLAT = 100;
 const TUTUP_KEY = 'jd-tutup';
@@ -34,7 +39,7 @@ function readParams(q) {
   const st = q.get('status');
   return {
     q: q.get('q') || '',
-    status: STATUS_F.some(([k]) => k === st) ? st : 'aktif',
+    status: statusF().some(([k]) => k === st) ? st : 'aktif',
     jenis: (q.get('jenis') || '').toUpperCase(),
     kawasan: (q.get('kawasan') || '').toUpperCase(),
     tahun: q.get('tahun') || '',
@@ -198,7 +203,7 @@ export default {
     return `<div class="page full jd-page">
       <div class="dtop">
         <div class="top-t">
-          <span class="sub" id="jd-total">${state.records.length} rekod dalam Sheet DAFTAR</span>
+          <span class="sub jd-tt"><span id="jd-total">${state.records.length} rekod dalam Sheet DAFTAR</span><span class="lgs" id="jd-lgs"></span></span>
           <h1 class="h1">Jadual DAFTAR</h1>
         </div>
         <div class="dtop-r">
@@ -261,6 +266,13 @@ export default {
       return `<th scope="col" class="${cls || ''}"${aria}><button type="button" class="th-b${on ? ' on' : ''}" data-sort="${k}">${l}${on ? `<span class="th-ar" aria-hidden="true">${p.dir === 'asc' ? '↑' : '↓'}</span>` : ''}</button></th>`;
     }).join('');
 
+    let modBaharu = false;
+    const tdTambah = (r) => {
+      const b = infoBaharu(r);
+      if (!b || !b.bila) return '<td class="nw"></td>';
+      return `<td class="nw c-tambah">${esc(`${fmtShort(b.bila)}, ${fmtJam(b.bila)}`)}${b.oleh ? `<small>${esc(b.oleh)}</small>` : ''}</td>`;
+    };
+
     const rowHtml = (r) => {
       const cur = r.id === p.id;
       const dim = r.status === 'DIPERBAHARUI' || r.status === 'SELESAI';
@@ -269,7 +281,8 @@ export default {
       return `<tr data-id="${esc(r.id)}" class="${dim ? 'dim' : ''}${sel.has(r.id) ? ' picked' : ''}"${cur ? ' aria-current="true"' : ''}>
         ${edit ? `<td class="c-opt ck"><input type="checkbox" data-sel="${esc(r.id)}" aria-label="Pilih ${esc(r.id)}"${sel.has(r.id) ? ' checked' : ''}></td>` : ''}
         <td class="c-opt nw">${esc(r.id)}</td>
-        <td class="c-nama"><button type="button" class="nmb" data-open="${esc(r.id)}"><span>${esc(r.nama)}</span><small class="c-sub">${esc([r.id, lokasi].filter(Boolean).join(' · '))}</small></button></td>
+        <td class="c-nama"><button type="button" class="nmb" data-open="${esc(r.id)}"><span>${esc(r.nama)}${isBaharu(r) && !modBaharu ? ' <span class="pil-baru">Baharu</span>' : ''}</span><small class="c-sub">${esc([r.id, lokasi].filter(Boolean).join(' · '))}</small></button></td>
+        ${modBaharu ? tdTambah(r) : ''}
         <td class="c-opt"${edit ? ` data-edit="kawasan"${de}` : ''}>${esc(r.kawasan ? tcase(r.kawasan) : '')}${!r.kawasan && r.kedudukan ? `<span class="muted">${esc(r.kedudukan)}</span>` : ''}</td>
         <td class="c-opt num"${edit ? ` data-edit="kuantiti"${de}` : ''}>${r.kuantiti != null ? esc(fmtNum(r.kuantiti, 0)) : ''}</td>
         <td class="nw">${esc(r.tamat ? fmtMed(r.tamat) : r.tempoh === 'SEKALI BAYAR' ? 'Sekali bayar' : '')}</td>
@@ -281,17 +294,19 @@ export default {
     const draw = () => {
       el.querySelector('#jd-total').textContent = `${state.records.length} rekod dalam Sheet DAFTAR`;
       const base = baseRows(p);
-      // Butang status dengan bilangan.
-      chips.innerHTML = STATUS_F.map(([k, l, f]) => {
-        const n = base.filter(f).length;
-        return `<button type="button" class="chip${k === p.status ? ' on' : ''}" data-f="${esc(k)}" aria-pressed="${k === p.status}">${esc(l)} · ${n}</button>`;
+      modBaharu = p.status === 'baharu';
+      // Butang status dengan bilangan. Bilangan Baharu menunggu log aktiviti dibaca.
+      chips.innerHTML = statusF().map(([k, l, f]) => {
+        const n = k === 'baharu' && !baharu() ? '…' : base.filter(f).length;
+        const t = k === 'baharu' ? ` title="Ditambah melalui app dalam ${HARI_BAHARU} hari lepas"` : '';
+        return `<button type="button" class="chip${k === p.status ? ' on' : ''}${k === 'baharu' ? ' chip-baru' : ''}" data-f="${esc(k)}" aria-pressed="${k === p.status}"${t}>${esc(l)} · ${n}</button>`;
       }).join('');
-      const fn = STATUS_F.find(([k]) => k === p.status)[2];
+      const fn = statusF().find(([k]) => k === p.status)[2];
       filtered = sortRows(base.filter(fn), p.sort, p.dir);
       const qtyLabel = p.jenis === 'PARKING' ? 'Petak' : 'Kuantiti';
       const cols = [
         ...(edit ? [['', '<input type="checkbox" id="jd-all" aria-label="Pilih semua yang dipaparkan">', 'c-opt ck']] : []),
-        ['id', 'ID rekod', 'c-opt'], ['nama', 'Nama pemohon / syarikat', 'c-nama'], ['kawasan', 'Kawasan', 'c-opt'],
+        ['id', 'ID rekod', 'c-opt'], ['nama', 'Nama pemohon / syarikat', 'c-nama'], ...(modBaharu ? [['ditambah', 'Ditambah', '']] : []), ['kawasan', 'Kawasan', 'c-opt'],
         ['kuantiti', qtyLabel, 'c-opt num'], ['tamat', 'Tarikh tamat', ''], ['dibayar', 'Bayaran (RM)', 'num'], ['status', 'Status', 'c-opt'],
       ];
       const n = cols.length;
@@ -331,7 +346,9 @@ export default {
           ${filtered.length ? `<table class="tbl jd">
             <thead><tr>${header(cols)}</tr></thead>
             ${body}
-          </table>` : empty('Tiada rekod dijumpai', 'Cuba sebahagian nama sahaja, atau tukar tapisan.')}
+          </table>` : modBaharu
+            ? empty(baharu() ? 'Tiada permit baharu' : 'Membaca log aktiviti…', baharu() ? `Tiada permit ditambah melalui app dalam ${HARI_BAHARU} hari lepas${p.q || p.jenis || p.kawasan || p.tahun ? ' yang sepadan dengan tapisan ini' : ''}.` : 'Senarai permit baharu sedang disediakan.')
+            : empty('Tiada rekod dijumpai', 'Cuba sebahagian nama sahaja, atau tukar tapisan.')}
         </section>
         ${r ? `<aside class="panel" id="jd-panel" aria-label="Butiran permit ${esc(r.nama)}">
           <div class="panel-top">
@@ -354,7 +371,7 @@ export default {
       const panel = main.querySelector('#jd-panel');
       if (panel) bindDetail(panel, r, ctx, { afterDelete: toQuery(p, { id: '' }), buka: (id) => toQuery(p, { id }) });
       el.querySelector('#jd-foot').textContent = filtered.length
-        ? `Menunjukkan ${shown} daripada ${filtered.length} rekod.${edit ? ' Klik dua kali pada Kawasan, Kuantiti atau Bayaran untuk sunting terus.' : ''}`
+        ? `Menunjukkan ${shown} daripada ${filtered.length} rekod.${modBaharu ? ` Permit baharu ialah rekod yang ditambah atau diimport melalui app dalam ${HARI_BAHARU} hari lepas.` : ''}${edit ? ' Klik dua kali pada Kawasan, Kuantiti atau Bayaran untuk sunting terus.' : ''}`
         : '';
       drawBulk();
     };
@@ -393,10 +410,22 @@ export default {
     onSel('#jd-jenis', 'jenis');
     onSel('#jd-kawasan', 'kawasan');
     onSel('#jd-tahun', 'tahun');
+    // Baharu: senarai rata, terbaru di atas. Susunan asal dipulihkan bila keluar dari Baharu.
+    let asal = null;
     chips.addEventListener('click', (e) => {
       const b = e.target.closest('[data-f]');
       if (!b) return;
+      const lama = p.status;
       p.status = b.dataset.f;
+      if (p.status === 'baharu' && lama !== 'baharu') {
+        asal = { kumpul: p.kumpul, sort: p.sort, dir: p.dir };
+        Object.assign(p, { kumpul: 'tiada', sort: 'ditambah', dir: 'desc' });
+      } else if (lama === 'baharu' && p.status !== 'baharu') {
+        Object.assign(p, asal || { kumpul: 'jenis', sort: 'tamat', dir: 'asc' });
+        if (p.sort === 'ditambah') Object.assign(p, { sort: 'tamat', dir: 'asc' });
+        asal = null;
+      }
+      el.querySelector('#jd-kumpul').value = p.kumpul;
       refilter();
     });
 
@@ -420,7 +449,7 @@ export default {
       if (s) {
         const k = s.dataset.sort;
         if (p.sort === k) p.dir = p.dir === 'asc' ? 'desc' : 'asc';
-        else { p.sort = k; p.dir = k === 'dibayar' || k === 'kuantiti' ? 'desc' : 'asc'; }
+        else { p.sort = k; p.dir = k === 'dibayar' || k === 'kuantiti' || k === 'ditambah' ? 'desc' : 'asc'; }
         sync();
         draw();
         return;
@@ -557,7 +586,37 @@ export default {
     };
     document.addEventListener('keydown', onKey);
 
+    // Penunjuk data langsung di bawah tajuk.
+    const lgs = el.querySelector('#jd-lgs');
+    const lukisLgs = () => {
+      if (!el.isConnected) { window.removeEventListener('amp-langsung', lukisLgs); return; }
+      const L = state.langsung || {};
+      const jam = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      lgs.className = `lgs${L.jeda ? ' jeda' : ''}`;
+      lgs.innerHTML = L.jeda ? '<i aria-hidden="true"></i>Dijeda, sesi Google tamat'
+        : `<i aria-hidden="true"></i>Langsung${L.masa ? ` · disemak ${jam(L.masa)}` : ''}`;
+      lgs.title = L.jeda ? 'Tekan Sambung semula di bawah skrin untuk terus menerima data terkini.'
+        : 'Data dari Sheet disemak setiap beberapa saat. Permit yang ditambah dari phone atau PC lain muncul sendiri.';
+    };
+    window.addEventListener('amp-langsung', lukisLgs);
+    lukisLgs();
+
+    // Data berubah di peranti lain: lukis semula jadual di tempat (carian, pilihan dan kumpulan yang dibuka kekal).
+    const drawKekal = () => {
+      const pn = main.querySelector('#jd-panel');
+      const atas = pn ? pn.scrollTop : 0;
+      draw();
+      const pn2 = main.querySelector('#jd-panel');
+      if (pn2) pn2.scrollTop = atas;
+    };
+    const segarBaharu = () => {
+      const sebelum = baharu();
+      muatBaharu().then((m) => { if (el.isConnected && m !== sebelum) drawKekal(); });
+    };
+    ctx.onSegar(() => { drawKekal(); segarBaharu(); });
+
     draw();
+    segarBaharu();
     // Selepas penghala menatal ke atas: bawa baris rekod yang dibuka ke tengah skrin.
     if (p.id) {
       setTimeout(() => {
