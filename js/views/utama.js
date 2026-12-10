@@ -2,12 +2,13 @@
 // PC: papan pemuka dengan empat nombor, carta kutipan bulanan, kutipan ikut unit, Perlu tindakan ikut jenis,
 // permit yang tamat bulan depan dan bayaran terkini.
 import { I } from '../icons.js';
-import { esc, fmtRM, fmtLong, fmtMed, fmtShort, fmtK, today, timeAgo, dayName, tcase, BULAN, BULAN_PENDEK, addMonths, ymd } from '../util.js';
-import { state, counts, perhatian, hasil, groupByJenis, canEdit } from '../store.js';
+import { esc, fmtRM, fmtLong, fmtMed, fmtShort, fmtK, today, timeAgo, dayName, tcase, scase, diffDays, BULAN, BULAN_PENDEK, addMonths, ymd } from '../util.js';
+import { state, perhatian, groupByJenis, canEdit, isRekod } from '../store.js';
 import { initials, recordRow, groupHead, isWide, badge, temaBtn } from '../ui.js';
 import { senaraiIsu } from '../semak.js';
+import { petaKecil } from '../petakecil.js';
+import { unitOf, unitPendek, unitPenuh, unitKunci, senaraiUnit, cariUnit, warnaUnit, rekodUnit, kiraUnit, hasilUnit, jenisUnit, tabUnit } from '../unit.js';
 
-const unitName = (u) => tcase(String(u).replace(/^UNIT\s+/i, ''));
 const permit = (r) => `#/jadual?id=${encodeURIComponent(r.id)}`;
 const boleBaharui = (r) => canEdit() && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
 
@@ -15,53 +16,140 @@ function offline() {
   return state.offline ? `<div class="offline">Luar talian. Data dikemas kini ${esc(timeAgo(state.loadedAt))}.</div>` : '';
 }
 
-// ---------- Phone ----------
+// ---------- Phone: pusat kawalan ----------
 
-function phone() {
-  const u = state.user || {};
+const hariIni = () => `${dayName(today())}, ${today().getUTCDate()} ${BULAN[today().getUTCMonth()]}`;
+const href = (q) => (k) => `#/utama?${new URLSearchParams({ ...(k ? { unit: k } : {}), ...q })}`.replace(/\?$/, '');
+
+function barisTindakan(r, lalu) {
+  const h = lalu ? Math.max(0, diffDays(r.tamat, today())) : r.baki ?? 0;
+  const lokasi = r.kawasan ? tcase(r.kawasan) : r.kedudukan ? tcase(r.kedudukan) : '';
+  return `<a class="tk-i" href="#/permit/${encodeURIComponent(r.id)}">
+      <span class="tk-h ${lalu ? 'bad' : 'warn'}"><b>${h}</b><small>${lalu ? 'hari lalu' : 'hari lagi'}</small></span>
+      <span class="tk-m"><span class="tk-n">${esc(r.nama)}</span><span class="tk-s">${esc([r.id, scase(r.jenis), lokasi].filter(Boolean).join(' · '))}</span></span>
+      ${I.chevron}
+    </a>`;
+}
+
+function phone(ctx) {
   const y = today().getUTCFullYear();
-  const h = hasil(y);
-  const c = counts();
-  const list = perhatian();
-  const groups = groupByJenis(list);
-  const PER = 2;
-  const perlu = groups.map((g) => {
-    const lagi = g.rows.length - PER;
-    const more = lagi > 0 ? `<a class="grp-more" href="#/cari?status=perhatian&jenis=${encodeURIComponent(g.jenis)}">${lagi} lagi</a>` : '';
-    return groupHead(g.jenis, String(g.rows.length), more) + g.rows.slice(0, PER).map((r) => recordRow(r, { noJenis: true })).join('');
-  }).join('');
-  return `<div class="page">
+  const u = cariUnit(ctx.q.get('unit'));
+  const kunci = u ? unitKunci(u) : '';
+  const c = kiraUnit(u);
+  const aktif = c.SAH + c['AKAN TAMAT'] + c.TAMAT;
+  const h = hasilUnit(y, u);
+  const rows = rekodUnit(u);
+  const tamat = rows.filter((r) => r.status === 'TAMAT').sort((a, b) => (b.tamat || 0) - (a.tamat || 0));
+  const akan = rows.filter((r) => r.status === 'AKAN TAMAT').sort((a, b) => (a.baki ?? 0) - (b.baki ?? 0));
+  const td = tamat.length + akan.length;
+  const mx = Math.max(1, ...h.months);
+  const bln = today().getUTCMonth();
+  const spark = h.months.map((v, i) => `<i class="${i === bln ? 'now' : ''}" style="height:${Math.max(2, Math.round((v / mx) * 30))}px"></i>`).join('');
+  const peta = petaKecil(rows.filter((r) => ['SAH', 'AKAN TAMAT', 'TAMAT'].includes(r.status)));
+  const tab0 = tamat.length ? 'tamat' : 'akan';
+  const PER = 5;
+  const senarai = (list, lalu) => list.slice(0, PER).map((r) => barisTindakan(r, lalu)).join('')
+    + (list.length > PER ? `<a class="btn ghost wide" href="#/cari?status=${lalu ? 'TAMAT' : 'AKAN%20TAMAT'}">Lihat semua ${list.length} ${lalu ? 'tamat' : 'akan tamat'}</a>` : '');
+
+  let tengah;
+  if (!u) {
+    const tot = h.total || 1;
+    tengah = `<section class="pk-sec" aria-labelledby="iu-h">
+        <div class="pk-h"><h2 class="h2" id="iu-h">Ikut unit</h2><span class="sub">Tekan untuk buka papan unit</span></div>
+        ${senaraiUnit().map((x) => {
+    const cx = kiraUnit(x);
+    const t = cx['AKAN TAMAT'] + cx.TAMAT;
+    const v = h.byUnit.get(x) || 0;
+    const p = Math.round((v / tot) * 100);
+    return `<a class="pn iu" href="${href({})(unitKunci(x))}">
+            <span class="iu-r"><span class="b">${esc(unitPendek(x))}</span><span class="mono">${esc(fmtRM(v, 0))}</span></span>
+            <span class="iu-r sub"><span>${cx.SAH + t} aktif · <span class="${t ? 'amber' : 'ok-t'}">${t ? `${t} perlu tindakan` : 'semua sah'}</span></span><span>${p}% kutipan</span></span>
+            <span class="iu-bar"><i style="width:${p}%;background:${warnaUnit(x)}"></i></span>
+          </a>`;
+  }).join('')}
+      </section>`;
+  } else {
+    const uj = h.unitJenis.get(u) || new Map();
+    tengah = `<section class="pn pk-papan" aria-labelledby="pu-h">
+        <div><span class="lbl-k" id="pu-h">Papan unit</span><div class="sub2">${esc(unitPenuh(u))}</div></div>
+        ${jenisUnit(u).map((j) => {
+    const js = rows.filter((r) => r.jenis === j);
+    const s = js.filter((r) => r.status === 'SAH').length;
+    const a = js.filter((r) => r.status === 'AKAN TAMAT').length;
+    const t = js.filter((r) => r.status === 'TAMAT').length;
+    const rk = isRekod(j);
+    const ket = rk ? `${js.length} rekod, untuk rekod sahaja` : s + a + t ? [s && `${s} sah`, a && `${a} akan tamat`, t && `${t} tamat`].filter(Boolean).join(' · ') : 'Tiada permit aktif sekarang';
+    return `<a class="pj-i" href="#/cari?jenis=${encodeURIComponent(j)}">
+            <span class="iu-r"><span class="b">${esc(scase(j))}</span><span class="mono">${esc(fmtRM(uj.get(j) || 0, 0))}</span></span>
+            ${!rk && s + a + t ? `<span class="stk"><i class="ok" style="flex:${s} 1 0"></i><i class="warn" style="flex:${a} 1 0"></i><i class="bad" style="flex:${t} 1 0"></i></span>` : ''}
+            <span class="sub">${esc(ket)}</span>
+          </a>`;
+  }).join('')}
+        <a class="btn primary wide" href="#/laporan?unit=${kunci}">${I.doc}Laporan unit ini</a>
+      </section>`;
+  }
+
+  return `<div class="page pk">
       ${offline()}
       <div class="top">
         <div class="top-t">
-          <span class="sub">${esc(`${dayName(today())}, ${fmtLong(today())}`)}</span>
-          <h1 class="h1">Monitoring System SDC</h1>
+          <span class="lbl-k pk-lb">Pusat kawalan <span class="pk-live${state.offline ? ' jeda' : ''}"><i></i>${state.offline ? 'Luar talian' : 'Langsung'}</span></span>
+          <h1 class="h1">${esc(hariIni())}</h1>
         </div>
         <div class="top-r">
           ${temaBtn()}
-          <a class="who" href="#/profil" aria-label="Profil dan tetapan">
-            ${state.ketua ? '<img class="who-logo" src="icons/icon-192.png" alt="" width="44" height="44">' : `<span class="avatar">${esc(initials(u.name, u.email))}</span>`}
-          </a>
+          <a class="icon-btn" href="#/menu" aria-label="Buka menu unit">${I.menu}</a>
         </div>
       </div>
 
       <a class="search" href="#/cari">${I.search}<span>Cari nama, no. permit atau lokasi</span></a>
 
-      <div class="tiles3">
-        <a class="tile" href="#/cari?status=SAH"><span class="tile-n">${c.SAH}</span><span class="tile-l ok">Sah</span></a>
-        <a class="tile" href="#/cari?status=AKAN%20TAMAT"><span class="tile-n">${c['AKAN TAMAT']}</span><span class="tile-l warn">Akan tamat</span></a>
-        <a class="tile" href="#/cari?status=TAMAT"><span class="tile-n">${c.TAMAT}</span><span class="tile-l bad">Tamat</span></a>
-      </div>
+      ${tabUnit(u, href({}))}
 
-      <section class="rows" aria-labelledby="pt-h">
-        <div class="rows-h"><h2 class="h2" id="pt-h">Perlu tindakan</h2>${list.length > 4 ? `<a href="#/cari?status=perhatian" class="small">Lihat semua ${list.length}</a>` : ''}</div>
-        ${list.length ? perlu : '<div class="rows-empty">Tiada permit yang tamat atau akan tamat.</div>'}
+      <section class="pn pk-stat" aria-label="Status permit">
+        <div class="pk-st-h"><span class="lbl-k">Permit aktif · ${esc(u ? unitPendek(u) : 'Semua unit')}</span>${aktif ? `<span class="mono ok-t">${Math.round((c.SAH / aktif) * 100)}% sah</span>` : ''}</div>
+        <div class="pk-big"><span class="pk-n">${aktif}</span><span class="sub2">permit dalam pantauan</span></div>
+        ${aktif ? `<div class="stk besar"><i class="ok" style="flex:${c.SAH} 1 0"></i><i class="warn" style="flex:${c['AKAN TAMAT']} 1 0"></i><i class="bad" style="flex:${c.TAMAT} 1 0"></i></div>` : ''}
+        <div class="pk-3">
+          <a href="#/cari?status=SAH"><b class="ok-t">${c.SAH}</b><span class="lbl-k">Sah</span></a>
+          <a href="#/cari?status=AKAN%20TAMAT"><b class="amber">${c['AKAN TAMAT']}</b><span class="lbl-k">≤ 30 hari</span></a>
+          <a href="#/cari?status=TAMAT"><b class="bad-t">${c.TAMAT}</b><span class="lbl-k">Tamat</span></a>
+        </div>
       </section>
 
-      <a class="kutipan" href="#/hasil">
-        <span><span class="sub">Kutipan ${y}</span><br><span class="kutipan-v">${esc(fmtRM(h.total))}</span></span>
-        <span class="small">Ikut unit</span>
-      </a>
+      <div class="pk-2">
+        <a class="pn pk-t" href="#/hasil${kunci ? `?unit=${kunci}` : ''}">
+          <span class="lbl-k">Kutipan ${y}</span>
+          <span class="pk-tn">${esc(fmtRM(h.total, 0))}</span>
+          <span class="sub">${h.count} bayaran</span>
+          <span class="pk-spark" aria-hidden="true">${spark}</span>
+        </a>
+        <a class="pn pk-t" href="#tindakan" data-ke="tindakan">
+          <span class="lbl-k">Perlu tindakan</span>
+          <span class="pk-tn ${td ? 'amber' : 'ok-t'}">${td}</span>
+          <span class="sub">${td ? `${tamat.length} tamat · ${akan.length} akan tamat` : 'Semua permit sah'}</span>
+          <span class="pk-lihat">Lihat senarai</span>
+        </a>
+      </div>
+
+      ${tengah}
+
+      <section class="pn pk-peta" aria-labelledby="pkm-h">
+        <div class="pk-ph"><div><h2 class="h2" id="pkm-h">Peta premis</h2><span class="sub">${peta.ada ? `${peta.ada} premis berkoordinat${peta.luar ? ` · ${peta.luar} lagi di luar pekan` : ''}` : 'Tiada premis berkoordinat'}</span></div><a class="mini" href="#/peta">Buka peta</a></div>
+        <div class="pkm-box">${peta.html}</div>
+        <div class="pk-leg"><span><i class="ok"></i>Sah</span><span><i class="warn"></i>Akan tamat</span><span><i class="bad"></i>Tamat</span></div>
+      </section>
+
+      <section class="pk-sec" id="tindakan" aria-labelledby="tk-h">
+        <h2 class="h2" id="tk-h">Perlu tindakan</h2>
+        ${td ? `<div class="seg" role="tablist">
+          <button type="button" role="tab" aria-checked="${tab0 === 'tamat'}" data-tk="tamat">Tamat <span class="mono">${tamat.length}</span></button>
+          <button type="button" role="tab" aria-checked="${tab0 === 'akan'}" data-tk="akan">Akan tamat <span class="mono">${akan.length}</span></button>
+        </div>
+        <div class="tk-l" data-tkl="tamat"${tab0 === 'tamat' ? '' : ' hidden'}>${senarai(tamat, true) || '<p class="sub">Tiada permit tamat.</p>'}</div>
+        <div class="tk-l" data-tkl="akan"${tab0 === 'akan' ? '' : ' hidden'}>${senarai(akan, false) || '<p class="sub">Tiada permit akan tamat dalam 30 hari.</p>'}</div>`
+    : '<div class="pn pk-ok"><i></i>Tiada permit tamat atau akan tamat dalam paparan ini.</div>'}
+      </section>
       ${betulPhone()}
     </div>`;
 }
@@ -114,7 +202,7 @@ function carta(y, ini, lalu) {
   const label = `Carta bar kutipan setiap bulan, ${y} banding ${y - 1}. ${y} lebih tinggi pada ${lebih} daripada ${Math.min(12, bulanIni + 1)} bulan.${ini.total ? ` Tertinggi ${BULAN[best]} ${y}, ${fmtRM(ini.months[best])}.` : ''}`;
   const cols = ini.months.map((v, i) => `<div class="cc">
       <span class="cb prev" style="height:${pct(lalu.months[i])}" title="${esc(`${BULAN[i]} ${y - 1}: ${fmtRM(lalu.months[i])}`)}"></span>
-      <span class="cb cur${i === best && v ? ' top' : ''}${i > bulanIni ? ' fut' : ''}" style="height:${pct(v)}" title="${esc(`${BULAN[i]} ${y}: ${fmtRM(v)}`)}">${i === best && v ? `<span class="cv">${esc(fmtK(v))}</span>` : ''}</span>
+      <span class="cb cur${i === best && v ? ' puncak' : ''}${i > bulanIni ? ' fut' : ''}" style="height:${pct(v)}" title="${esc(`${BULAN[i]} ${y}: ${fmtRM(v)}`)}">${i === best && v ? `<span class="cv">${esc(fmtK(v))}</span>` : ''}</span>
     </div>`).join('');
   const hariIni = t.getUTCDate();
   const nota = [
@@ -137,19 +225,39 @@ function carta(y, ini, lalu) {
 }
 
 function ikutUnit(y, ini, lalu) {
-  const units = [...ini.byUnit.entries()].sort((a, b) => b[1] - a[1]);
+  const units = senaraiUnit().map((u) => [u, ini.byUnit.get(u) || 0]);
   const rows = units.map(([u, v]) => {
     const p = ini.total ? Math.round((v / ini.total) * 100) : 0;
     const l = lalu.byUnit.get(u) || 0;
     return `<div class="du">
-        <div class="urow"><span>${esc(unitName(u))}</span><b class="mono">${esc(fmtRM(v))}</b></div>
-        <div class="ubar"><div style="width:${p}%"></div></div>
+        <div class="urow"><a href="#/utama?unit=${unitKunci(u)}">${esc(unitPendek(u))}</a><b class="mono">${esc(fmtRM(v))}</b></div>
+        <div class="ubar"><div style="width:${p}%;background:${warnaUnit(u)}"></div></div>
         <span class="sub">${p}% · ${y - 1}: ${l ? esc(fmtRM(l)) : 'tiada rekod'}</span>
       </div>`;
   }).join('');
   return `<section class="card dcard">
       <div class="card-h"><h2 class="h2">Ikut unit, ${y}</h2><a class="small" href="#/hasil">Hasil penuh</a></div>
       ${rows || '<span class="sub">Tiada unit dalam TETAPAN.</span>'}
+    </section>`;
+}
+
+// PC, satu unit dipilih: kutipan dan status setiap jenis permit dalam unit itu.
+function jenisCard(u, y, ini) {
+  const rows = rekodUnit(u);
+  const tot = ini.total || 1;
+  const isi = jenisUnit(u).map((j) => {
+    const js = rows.filter((r) => r.jenis === j);
+    const v = ini.byJenis.get(j) || 0;
+    const st = isRekod(j) ? `${js.length} rekod` : ['SAH', 'AKAN TAMAT', 'TAMAT'].map((k) => [k, js.filter((r) => r.status === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'SAH' ? 'sah' : k === 'TAMAT' ? 'tamat' : 'akan tamat'}`).join(' · ') || 'tiada permit aktif';
+    return `<div class="du">
+        <div class="urow"><a href="#/jadual?jenis=${encodeURIComponent(j)}">${esc(scase(j))}</a><b class="mono">${esc(fmtRM(v))}</b></div>
+        <div class="ubar"><div style="width:${Math.round((v / tot) * 100)}%"></div></div>
+        <span class="sub">${esc(st)}</span>
+      </div>`;
+  }).join('');
+  return `<section class="card dcard">
+      <div class="card-h"><div><h2 class="h2">Ikut jenis permit, ${y}</h2><span class="sub">${esc(unitPenuh(u))}</span></div><a class="small" href="#/laporan?unit=${unitKunci(u)}">Laporan unit</a></div>
+      ${isi || '<span class="sub">Tiada jenis permit untuk unit ini.</span>'}
     </section>`;
 }
 
@@ -197,11 +305,11 @@ function perluTable(list) {
     </section>`;
 }
 
-function bulanDepan() {
+function bulanDepan(u) {
   const t = today();
   const mula = ymd(t.getUTCFullYear(), t.getUTCMonth() + 1, 1);
   const akhir = addMonths(mula, 1);
-  const rows = state.records
+  const rows = rekodUnit(u)
     .filter((r) => (r.status === 'SAH' || r.status === 'AKAN TAMAT') && r.tamat && r.tamat >= mula && r.tamat < akhir)
     .sort((a, b) => a.tamat - b.tamat);
   const groups = groupByJenis(rows);
@@ -214,8 +322,8 @@ function bulanDepan() {
     </section>`;
 }
 
-function bayaranTerkini() {
-  const rows = state.records.filter((r) => r.tarikhBayar && r.dibayar)
+function bayaranTerkini(u) {
+  const rows = rekodUnit(u).filter((r) => r.tarikhBayar && r.dibayar)
     .sort((a, b) => b.tarikhBayar - a.tarikhBayar || b.row - a.row).slice(0, 4);
   return `<section class="card dcard">
       <h2 class="h2">Bayaran terkini</h2>
@@ -223,20 +331,22 @@ function bayaranTerkini() {
     </section>`;
 }
 
-function pc() {
+function pc(ctx) {
   const y = today().getUTCFullYear();
-  const ini = hasil(y);
-  const lalu = hasil(y - 1);
-  const c = counts();
-  const list = perhatian();
-  const akan = state.records.filter((r) => r.status === 'AKAN TAMAT');
-  const tamat = state.records.filter((r) => r.status === 'TAMAT');
+  const u = cariUnit(ctx.q.get('unit'));
+  const ini = hasilUnit(y, u);
+  const lalu = hasilUnit(y - 1, u);
+  const c = kiraUnit(u);
+  const list = perhatian().filter((r) => !u || unitOf(r) === u);
+  const rows = rekodUnit(u);
+  const akan = rows.filter((r) => r.status === 'AKAN TAMAT');
+  const tamat = rows.filter((r) => r.status === 'TAMAT');
   return `<div class="page full dash">
       ${offline()}
       <div class="dtop">
         <div class="top-t">
-          <span class="sub">${esc(`${dayName(today())}, ${fmtLong(today())}`)}</span>
-          <h1 class="h1">Utama</h1>
+          <span class="lbl-k pk-lb">Pusat kawalan <span class="pk-live${state.offline ? ' jeda' : ''}"><i></i>${state.offline ? 'Luar talian' : 'Langsung'}</span></span>
+          <h1 class="h1">${esc(`${dayName(today())}, ${fmtLong(today())}`)}</h1>
         </div>
         <div class="dtop-r">
           <form class="dsearch" id="dsearch" role="search">
@@ -249,24 +359,26 @@ function pc() {
         </div>
       </div>
 
+      ${tabUnit(u, (k) => `#/utama${k ? `?unit=${k}` : ''}`)}
+
       <div class="kpis">
         ${kpi('ok', 'Sah', String(c.SAH), 'permit masih berjalan', '#/jadual?status=SAH')}
         ${kpi('warn', 'Akan tamat', String(c['AKAN TAMAT']), akan.length ? pecahan(akan) : 'tiada dalam 30 hari', '#/jadual?status=AKAN%20TAMAT')}
         ${kpi('bad', 'Tamat', String(c.TAMAT), tamat.length ? pecahan(tamat) : 'tiada', '#/jadual?status=TAMAT')}
-        ${kpi('', `Kutipan ${y}`, fmtRM(ini.total), `${ini.count} bayaran · ${y - 1}: ${fmtRM(lalu.total)}`, '#/hasil')}
+        ${kpi('', `Kutipan ${y}${u ? ` · ${unitPendek(u)}` : ''}`, fmtRM(ini.total), `${ini.count} bayaran · ${y - 1}: ${fmtRM(lalu.total)}`, `#/hasil${u ? `?unit=${unitKunci(u)}` : ''}`)}
       </div>
 
       <div class="dgrid">
         ${carta(y, ini, lalu)}
-        ${ikutUnit(y, ini, lalu)}
+        ${u ? jenisCard(u, y, ini) : ikutUnit(y, ini, lalu)}
       </div>
 
       <div class="dgrid">
         ${perluTable(list)}
         <div class="dcol">
           ${betulCard()}
-          ${bulanDepan()}
-          ${bayaranTerkini()}
+          ${bulanDepan(u)}
+          ${bayaranTerkini(u)}
         </div>
       </div>
     </div>`;
@@ -274,10 +386,17 @@ function pc() {
 
 export default {
   nav: 'utama',
-  render() {
-    return isWide() ? pc() : phone();
+  render(ctx) {
+    return isWide() ? pc(ctx) : phone(ctx);
   },
   bind(el, ctx) {
+    // Telefon: tukar senarai Tamat / Akan tamat tanpa melompat ke atas skrin.
+    el.querySelectorAll('[data-tk]').forEach((b) => b.addEventListener('click', () => {
+      el.querySelectorAll('[data-tk]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      el.querySelectorAll('[data-tkl]').forEach((l) => { l.hidden = l.dataset.tkl !== b.dataset.tk; });
+    }));
+    const ke = el.querySelector('[data-ke]');
+    if (ke) ke.addEventListener('click', (e) => { e.preventDefault(); el.querySelector('#tindakan').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     const f = el.querySelector('#dsearch');
     if (!f) return;
     f.addEventListener('submit', (e) => {

@@ -11,6 +11,7 @@ import utama from './views/utama.js';
 import cari from './views/cari.js';
 import jadual from './views/jadual.js';
 import butiran from './views/butiran.js';
+import menu from './views/menu.js';
 import borang from './views/borang.js';
 import hasil from './views/hasil.js';
 import profil from './views/profil.js';
@@ -25,11 +26,12 @@ import laporan from './views/laporan.js';
 import pengguna from './views/pengguna.js';
 import kadar from './views/kadar.js';
 import { bilIsu } from './semak.js';
+import { senaraiUnit, unitPendek, unitKunci, warnaUnit, kiraUnit } from './unit.js';
 
 // 'ketua' ialah Utama: alamat pautan ketua dikekalkan supaya ikon di skrin utama iPhone membawa pautan itu.
 const VIEWS = {
   utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil,
-  tong, log, betul, pemilik, import: importx, kelompok, peta, laporan, pengguna, kadar,
+  tong, log, betul, pemilik, import: importx, kelompok, peta, laporan, pengguna, kadar, menu,
 };
 const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting', 'tong', 'log', 'betul', 'import', 'kelompok', 'kadar', 'pengguna']);
 let app = document.getElementById('app');
@@ -62,10 +64,10 @@ function renderNav(active, hidden) {
   nav.hidden = false;
   const item = (r, ic, label) =>
     `<a href="#/${r}" class="nav-i${active === r ? ' on' : ''}"${active === r ? ' aria-current="page"' : ''}>${I[ic]}<span>${label}</span></a>`;
-  // Profil dibuka dari ikon di penjuru Utama. Ketua dan pautan lihat sahaja tidak nampak Tambah.
+  // Menu "Unit" membuka unit, paparan lain dan profil. Ketua dan pautan lihat sahaja tidak nampak Tambah.
   nav.innerHTML = item('utama', 'home', 'Utama') + item('cari', 'search', 'Cari')
     + (canEdit() ? item('tambah', 'plusc', 'Tambah') : '')
-    + item('hasil', 'chart', 'Hasil');
+    + item('hasil', 'chart', 'Hasil') + item('menu', 'menu', 'Unit');
 }
 
 // Menu tepi di PC. Cari dan Butiran termasuk dalam Jadual DAFTAR.
@@ -88,6 +90,7 @@ function renderSide(active) {
   const u = state.user || {};
   const majlis = setting('nama majlis');
   const nama = state.ketua ? 'Paparan lihat sahaja' : u.name || u.email || 'Profil';
+  const unitAktif = parseHash().q.get('unit') || '';
   side.innerHTML = `<div class="side-brand">
       <span class="side-logo" aria-hidden="true">SDC</span>
       <span class="side-bt"><span class="side-name">Monitoring System SDC</span>${majlis ? `<span class="side-sub">${esc(tcase(majlis))}</span>` : ''}</span>
@@ -101,6 +104,16 @@ function renderSide(active) {
       ${item('hasil', I.chart, 'Hasil')}
       ${item('laporan', I.doc, 'Laporan PDF')}
       ${item('peta', I.pin, 'Peta premis')}
+    </nav>
+    <nav class="side-sec side-unit" aria-label="Unit">
+      <span class="side-h">Unit</span>
+      ${senaraiUnit().map((x) => {
+    const k = unitKunci(x);
+    const c = kiraUnit(x);
+    const td = c['AKAN TAMAT'] + c.TAMAT;
+    const on = (a === 'utama' || a === 'hasil' || a === 'laporan') && unitAktif === k;
+    return `<a href="#/${a === 'hasil' || a === 'laporan' ? a : 'utama'}?unit=${k}" class="side-i side-u${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}><span class="side-sw" style="background:${warnaUnit(x)}" aria-hidden="true"></span><span>${esc(unitPendek(x))}</span>${td ? `<span class="side-c" aria-label="${td} perlu tindakan">${td}</span>` : ''}</a>`;
+  }).join('')}
     </nav>
     <div class="side-foot">
       ${edit ? `<div class="side-sec">
@@ -356,7 +369,7 @@ const PENUH_MS = 120000;
 const PENUH_KETUA_MS = 60000;
 // Skrin yang selamat dilukis semula. Borang, peta, laporan, kadar dan pengguna tidak diganggu semasa digunakan:
 // data baharu dimuat bila awak beralih ke skrin lain.
-const LUKIS_SEMULA = new Set(['utama', 'ketua', 'permit', 'hasil', 'tong', 'log', 'betul', 'pemilik', 'profil']);
+const LUKIS_SEMULA = new Set(['utama', 'ketua', 'permit', 'hasil', 'tong', 'log', 'betul', 'pemilik', 'profil', 'menu']);
 let segarSkrin = null;
 let navAktif = 'utama';
 let langsungMasa = null;

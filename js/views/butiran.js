@@ -1,9 +1,12 @@
 // Butiran permit: jenis permit, nama, status yang jelas, maklumat penting dan butang besar.
 // Kandungan yang sama dipakai dalam panel tepi Jadual DAFTAR di PC (detailBody dan bindDetail).
 import { I } from '../icons.js';
-import { esc, fmtDate, fmtLong, fmtMed, fmtRM, dayName, scase, tcase, waNumber, mapsUrl, BULAN, tempohLabel, STATUS } from '../util.js';
+import { esc, fmtDate, fmtLong, fmtMed, fmtRM, dayName, scase, tcase, waNumber, mapsUrl, tempohLabel, STATUS, today, diffDays } from '../util.js';
 import { state, chain, canEdit, updateRecord, deleteRecord, uploadPhoto, compressImage, namaSerupa } from '../store.js';
-import { header, empty, toast, busy, pickFile, getLocation, openSheet, jenisIcon, badge } from '../ui.js';
+import { header, empty, toast, busy, pickFile, getLocation, openSheet, jenisIcon, badge, temaBtn } from '../ui.js';
+import { unitOf as unitPermit, unitPendek } from '../unit.js';
+import { petaKecil } from '../petakecil.js';
+import { koordinat } from './peta.js';
 import { scanPermit, confirmNumber } from './scan.js';
 import { sahkanPadam, toastPadam } from './padam.js';
 import { pemilikBagi, kumpulanPemilik, pautanPemilik } from '../pemilik.js';
@@ -64,14 +67,6 @@ function band(r) {
 
 const pageLink = (x) => `#/permit/${encodeURIComponent(x.id)}`;
 
-function histItem(x, link = pageLink) {
-  const period = x.mula && x.tamat ? `${fmtMed(x.mula)} hingga ${fmtMed(x.tamat)}` : fmtMed(x.mula) || x.id;
-  const label = (STATUS[x.status] && STATUS[x.status].label) || x.status;
-  const sub = [x.id, label, x.dibayar != null ? fmtRM(x.dibayar) : ''].filter(Boolean).join(' · ');
-  return `<a href="${link(x)}" class="hist-i">
-    <span class="hist-m"><span class="hist-t">${esc(period)}</span><span class="hist-s">${esc(sub)}</span></span>${I.chevron}</a>`;
-}
-
 // Permit lain atas nama yang serupa, contohnya kaki lima dan parking atas nama syarikat yang sama.
 function serupaItem(x, link) {
   const sub = [x.nama, x.kawasan ? tcase(x.kawasan) : ''].filter(Boolean).join(' · ');
@@ -89,61 +84,112 @@ export function jenisTag(r) {
   return `<div class="jtag"><span class="jtag-ic">${jenisIcon(j)}</span><span class="jtag-t"><span class="jtag-n">${esc(label)}</span><span class="sub">${esc(sub)}</span></span></div>`;
 }
 
-// Jalur status, butang, maklumat, sejarah, permit atas nama serupa dan butang Padam.
-// link: alamat untuk rekod lain (halaman penuh di phone, panel di Jadual DAFTAR).
-// btnsFirst: butang di atas maklumat (panel PC), supaya Baharui terus nampak.
-export function detailBody(r, { link = pageLink, btnsFirst = false } = {}) {
+// Kad status: baki hari dalam nombor besar dan jalur tempoh yang sudah berlalu.
+// Rekod sahaja, sekali bayar, diperbaharui dan selesai guna jalur status biasa.
+function statusKad(r) {
+  const ada = ['SAH', 'AKAN TAMAT', 'TAMAT'].includes(r.status) && r.tamat && r.tempoh !== 'SEKALI BAYAR';
+  if (!ada) return band(r);
+  const c = clsOf(r.status);
+  const lalu = r.status === 'TAMAT';
+  const n = lalu ? Math.max(0, diffDays(r.tamat, today())) : r.baki;
+  const pct = lalu ? 100 : r.mula && r.tamat > r.mula ? Math.min(100, Math.max(0, Math.round((diffDays(r.mula, today()) / diffDays(r.mula, r.tamat)) * 100))) : 0;
+  return `<section class="pn st-k ${c}" aria-label="Status permit">
+      <div class="st-kh">
+        <div class="st-kn"><span class="st-big">${n}</span><span class="sub2">${lalu ? (n === 0 ? 'tamat hari ini' : 'hari lalu tamat') : 'hari lagi'}</span></div>
+        ${badge(r.status)}
+      </div>
+      <div class="st-bar"><i style="width:${pct}%"></i></div>
+      <div class="st-f"><span>${esc(r.mula ? fmtMed(r.mula) : '')}</span><span>${lalu ? 'Belum diperbaharui' : `${pct}% tempoh berlalu`}</span><span>${esc(fmtMed(r.tamat))}</span></div>
+    </section>`;
+}
+
+// Sejarah permit sebagai garis masa: paling baharu di atas, permit ini ditanda.
+function sejarah(r, prev, next, link) {
+  if (!prev.length && !next.length) return '';
+  const item = (x, cur) => {
+    const period = x.mula && x.tamat ? `${fmtMed(x.mula)} hingga ${fmtMed(x.tamat)}` : fmtMed(x.mula) || '';
+    const label = (STATUS[x.status] && STATUS[x.status].label) || x.status;
+    const ket = [x.id, x.dibayar != null ? fmtRM(x.dibayar) : '', x.resit ? `resit ${x.resit}` : ''].filter(Boolean).join(' · ');
+    const isi = `<span class="tl-dot ${clsOf(x.status)}" aria-hidden="true"></span>
+        <span class="tl-m"><span class="lbl-k">${esc(period)}</span><span class="tl-t">${esc(cur ? `${label} · permit ini` : label)}</span><span class="sub">${esc(ket)}</span></span>`;
+    return cur ? `<div class="tl-i cur">${isi}</div>` : `<a class="tl-i" href="${link(x)}">${isi}${I.chevron}</a>`;
+  };
+  return `<section class="pk-sec" aria-labelledby="sj-h">
+      <h2 class="h2" id="sj-h">Sejarah permit</h2>
+      <div class="tl">${[...next].reverse().map((x) => item(x, false)).join('')}${item(r, true)}${prev.map((x) => item(x, false)).join('')}</div>
+    </section>`;
+}
+
+// Isi butiran: kad status, butang pantas, bayaran, maklumat, lokasi, sejarah, permit atas nama serupa dan butang Padam.
+// link: alamat untuk rekod lain (halaman penuh di telefon, panel di Jadual DAFTAR).
+export function detailBody(r, { link = pageLink } = {}) {
   const edit = canEdit();
   const { prev, next } = chain(r);
   const serupa = namaSerupa(r);
   const pm = kumpulanPemilik(pemilikBagi(r.nama));
   const unit = unitOf(r);
-  const lokasi = [r.kawasan ? esc(tcase(r.kawasan)) : '', r.kedudukan ? `<span class="sub">${esc(r.kedudukan)}</span>` : ''].filter(Boolean).join('<br>');
+  const beza = r.jumlah != null && (r.dibayar == null || Math.abs(r.jumlah - r.dibayar) > 0.5);
+  const wa = `https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}`;
+
+  // Butang pantas: Baharui, Lokasi, Sunting (atau WhatsApp bila tidak boleh sunting).
+  const qa = [];
+  const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
+  if (renew) qa.push(`<a class="qa primary" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui</a>`);
+  if (r.koordinat) qa.push(`<a class="qa" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Lokasi</a>`);
+  else if (edit) qa.push(`<button type="button" class="qa dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
+  if (edit) qa.push(`<a class="qa" href="#/sunting/${encodeURIComponent(r.id)}">${I.edit}Sunting</a>`);
+  else qa.push(`<a class="qa" href="${wa}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
+
+  const lain = [];
+  if (r.permitAsal) lain.push(`<a class="bbtn" href="${esc(r.permitAsal)}" target="_blank" rel="noopener">${I.doc}Permit asal</a>`);
+  else if (edit) lain.push(`<button type="button" class="bbtn dashed" data-act="permit">${I.camera}Gambar permit</button>`);
+  if (r.gambarLokasi) lain.push(`<a class="bbtn" href="${esc(r.gambarLokasi)}" target="_blank" rel="noopener">${I.image}Gambar lokasi</a>`);
+  else if (edit) lain.push(`<button type="button" class="bbtn dashed" data-act="gambar">${I.camera}Gambar lokasi</button>`);
+  if (edit) lain.push(`<a class="bbtn" href="${wa}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
+
+  const kv = (label, value, cls = '') => `<div class="kv${cls}"><span class="lbl-k">${esc(label)}</span><span class="kv-v">${value}</span></div>`;
+  const belum = '<span class="muted">Belum diisi</span>';
   const tempoh = r.status === 'REKOD' || (r.tempoh === 'SEKALI BAYAR' && !r.tamat)
     ? (r.mula ? esc(fmtMed(r.mula)) : '-')
-    : r.mula && r.tamat ? `${esc(fmtMed(r.mula))} hingga ${esc(fmtMed(r.tamat))}` : '<span class="muted">Belum diisi</span>';
-  const bayar = r.dibayar != null
-    ? `${esc(fmtRM(r.dibayar))}${r.tarikhBayar ? `<br><span class="sub">${BULAN[r.tarikhBayar.getUTCMonth()]} ${r.tarikhBayar.getUTCFullYear()}</span>` : ''}`
-    : '<span class="muted">Belum diisi</span>';
-  const beza = r.jumlah != null && (r.dibayar == null || Math.abs(r.jumlah - r.dibayar) > 0.5);
+    : r.mula && r.tamat ? `${esc(fmtMed(r.mula))} hingga ${esc(fmtMed(r.tamat))}` : belum;
+  const ket = [r.kuantiti ? `${r.kuantiti} ${unit || ''}`.trim() : '', r.status === 'REKOD' ? 'Rekod sahaja' : tempohLabel(r.tempoh)].filter(Boolean).join(' · ');
+  const k = koordinat(r.koordinat);
+  const peta = k ? petaKecil(state.records.filter((x) => ['SAH', 'AKAN TAMAT', 'TAMAT'].includes(x.status) || x.id === r.id), { pusat: k, lebar: 420, nisbah: 0.42, sorot: r.id }) : null;
 
-  const btns = [];
-  const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
-  if (renew) btns.push(`<a class="bbtn primary wide" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui permit</a>`);
-  if (r.koordinat) btns.push(`<a class="bbtn${renew ? '' : ' primary'}" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Buka peta</a>`);
-  else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
-  if (r.permitAsal) btns.push(`<a class="bbtn" href="${esc(r.permitAsal)}" target="_blank" rel="noopener">${I.doc}Permit asal</a>`);
-  else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="permit">${I.camera}Gambar permit</button>`);
-  if (r.gambarLokasi) btns.push(`<a class="bbtn" href="${esc(r.gambarLokasi)}" target="_blank" rel="noopener">${I.image}Gambar lokasi</a>`);
-  else if (edit) btns.push(`<button type="button" class="bbtn dashed" data-act="gambar">${I.camera}Gambar lokasi</button>`);
-  btns.push(`<a class="bbtn" href="https://wa.me/${waNumber(r.telefon)}?text=${encodeURIComponent(waText(r))}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
+  return `${statusKad(r)}
 
-  const bbtns = `<div class="bbtns">${btns.join('')}</div>`;
-  return `${band(r)}
-      ${btnsFirst ? bbtns : ''}
+      <div class="qas">${qa.join('')}</div>
 
-      <section class="card dl-card">
-        ${row('No. permit', r.noPermit ? esc(r.noPermit) : '<span class="muted">Belum diisi</span>', !r.noPermit && edit ? ` <button type="button" class="mini" data-act="imbas">Imbas permit</button>` : '')}
-        ${lokasi ? row('Lokasi', lokasi) : ''}
-        ${r.kuantiti ? row(unit === 'petak' ? 'Bilangan petak' : 'Kuantiti', esc(`${r.kuantiti}${unit && unit !== 'petak' ? ` ${unit}` : ''}`)) : ''}
-        ${r.k10 || r.k20 || r.hiburan ? row('Tambahan', esc([r.k10 ? `${r.k10} khemah 10x10` : '', r.k20 ? `${r.k20} khemah 20x20` : '', r.hiburan ? `${r.hiburan} hiburan` : ''].filter(Boolean).join(', '))) : ''}
-        ${row(r.status === 'REKOD' ? 'Tarikh' : 'Tempoh', tempoh)}
-        ${row('Jenis tempoh', r.status === 'REKOD' ? 'Rekod sahaja' : esc(tempohLabel(r.tempoh)))}
-        ${row('Bayaran', bayar)}
-        ${beza ? row('Jumlah ikut kadar', esc(fmtRM(r.jumlah))) : ''}
-        ${r.resit ? row('No. resit', esc(r.resit)) : ''}
-        ${!state.ketua && r.pengurus ? row('Pengurus premis', esc(r.pengurus)) : ''}
-        ${r.alamat ? row('Alamat', esc(r.alamat).replace(/\n/g, '<br>')) : ''}
-        ${r.telefon ? row('No. telefon', `<a href="tel:${esc(r.telefon.replace(/\s/g, ''))}">${esc(r.telefon)}</a>`) : ''}
-        ${r.catatan ? row('Catatan', `<span class="sub" style="text-align:right">${esc(r.catatan)}</span>`) : ''}
+      <section class="pn by" aria-label="Bayaran">
+        <div class="by-h"><span class="lbl-k">Bayaran</span>${r.dibayar ? '<span class="badge ok">Dibayar</span>' : '<span class="badge mute">Belum diisi</span>'}</div>
+        <span class="by-amt">${esc(fmtRM(r.dibayar || 0))}</span>
+        <span class="sub">${esc(ket)}</span>
+        <div class="by-f"><span>${r.tarikhBayar ? `Dibayar ${esc(fmtLong(r.tarikhBayar))}` : 'Tarikh bayar belum diisi'}</span><span>${r.resit ? `Resit ${esc(r.resit)}` : ''}</span></div>
       </section>
 
-      ${btnsFirst ? '' : bbtns}
+      <section class="kv-g" aria-label="Maklumat permit">
+        ${kv('Kawasan', r.kawasan ? `${esc(tcase(r.kawasan))}${r.kedudukan ? `<span class="sub">${esc(r.kedudukan)}</span>` : ''}` : r.kedudukan ? esc(r.kedudukan) : belum)}
+        ${r.kuantiti ? kv(unit === 'petak' ? 'Bilangan petak' : 'Kuantiti', `<span class="mono">${esc(`${r.kuantiti}${unit && unit !== 'petak' ? ` ${unit}` : ''}`)}</span>`) : ''}
+        ${kv(r.status === 'REKOD' ? 'Tarikh' : 'Tempoh', tempoh)}
+        ${kv('Jenis tempoh', r.status === 'REKOD' ? 'Rekod sahaja' : esc(tempohLabel(r.tempoh)))}
+        ${kv('No. permit', `${r.noPermit ? `<span class="mono">${esc(r.noPermit)}</span>` : belum}${!r.noPermit && edit ? ' <button type="button" class="mini" data-act="imbas">Imbas</button>' : ''}`)}
+        ${kv('Telefon', r.telefon ? `<a href="tel:${esc(r.telefon.replace(/\s/g, ''))}">${esc(r.telefon)}</a>` : belum)}
+        ${r.k10 || r.k20 || r.hiburan ? kv('Tambahan', esc([r.k10 ? `${r.k10} khemah 10x10` : '', r.k20 ? `${r.k20} khemah 20x20` : '', r.hiburan ? `${r.hiburan} hiburan` : ''].filter(Boolean).join(', '))) : ''}
+        ${beza ? kv('Jumlah ikut kadar', `<span class="mono">${esc(fmtRM(r.jumlah))}</span>`) : ''}
+        ${!state.ketua && r.pengurus ? kv('Pengurus premis', esc(r.pengurus)) : ''}
+        ${r.alamat ? kv('Alamat', esc(r.alamat).replace(/\n/g, '<br>'), ' wide') : ''}
+      </section>
 
-      ${prev.length || next.length ? `<section class="hist">
-        ${next.length ? `<h2 class="h2">Permit lebih baharu</h2>${next.reverse().map((x) => histItem(x, link)).join('')}` : ''}
-        ${prev.length ? `<h2 class="h2">Permit terdahulu</h2>${prev.map((x) => histItem(x, link)).join('')}` : ''}
+      ${peta ? `<section class="pn pk-peta" aria-labelledby="lk-h">
+        <div class="pk-ph"><div><h2 class="h2" id="lk-h">Lokasi premis</h2><span class="sub mono">${esc(k.map((x) => x.toFixed(6)).join(', '))}</span></div><a class="mini" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">Buka peta</a></div>
+        <div class="pkm-box sm">${peta.html}</div>
       </section>` : ''}
+
+      ${lain.length ? `<div class="bbtns">${lain.join('')}</div>` : ''}
+
+      ${sejarah(r, prev, next, link)}
+
+      ${r.catatan ? `<section class="pn ct"><span class="lbl-k">Catatan</span><span>${esc(r.catatan)}</span></section>` : ''}
 
       ${serupa.length ? `<section class="hist">
         <h2 class="h2">Permit lain atas nama serupa</h2>
@@ -210,14 +256,16 @@ export default {
   render(ctx) {
     const r = state.byId.get(String(ctx.arg || '').toUpperCase());
     if (!r) return `<div class="page">${header('Butiran permit', { back: '#/cari' })}${empty('Rekod tidak dijumpai', 'Mungkin ID rekod telah ditukar dalam Sheet.')}</div>`;
+    const un = unitPermit(r);
     return `<div class="page">
       <div class="ptop">
         <a class="back" href="#/cari" data-back>${I.back}Kembali</a>
-        ${canEdit() ? `<a class="icon-btn" href="#/sunting/${encodeURIComponent(r.id)}" aria-label="Sunting rekod">${I.edit}</a>` : ''}
+        <div class="ptop-r">${r.row ? `<span class="lbl-k">Baris ${r.row} · DAFTAR</span>` : ''}${temaBtn()}</div>
       </div>
       <div class="ptitle">
-        ${jenisTag(r)}
+        <div class="tags"><span class="tag">${jenisIcon(r.jenis || '')}${esc(scase(r.jenis || 'Tiada jenis'))}</span>${un !== 'Lain-lain' ? `<span class="tag">${esc(unitPendek(un))}</span>` : ''}</div>
         <h1 class="h1">${esc(r.nama)}</h1>
+        <span class="sub"><span class="mono">${esc(r.id)}</span>${r.kawasan ? ` · ${esc(tcase(r.kawasan))}` : ''}</span>
       </div>
       ${detailBody(r)}
     </div>`;

@@ -2,7 +2,8 @@
 // (butang Cetak membuka dialog cetak pelayar; pilih "Simpan sebagai PDF").
 import { I } from '../icons.js';
 import { esc, fmtRM, fmtLong, fmtJam, fmtDate, BULAN, scase, tcase, today, isoDate } from '../util.js';
-import { state, years, counts, setting, jenisInfo } from '../store.js';
+import { state, years, setting } from '../store.js';
+import { unitOf, unitPenuh, unitKunci, senaraiUnit, cariUnit, kiraUnit } from '../unit.js';
 import { header } from '../ui.js';
 import { unjuran, nilaiPembaharuan } from '../unjuran.js';
 
@@ -17,15 +18,25 @@ const BAHAGIAN = [
 const pilih = new Set(BAHAGIAN.filter((b) => b[2]).map((b) => b[0]));
 
 const unitNama = (u) => tcase(String(u || 'Lain-lain').replace(/^UNIT\s+/i, ''));
+
+// Unjuran untuk satu unit sahaja (atau semua bila u kosong).
+function unjuranUnit(u) {
+  const v = unjuran();
+  if (!u) return v;
+  const kira = (rows) => { const r2 = rows.filter((x) => unitOf(x.r) === u); return { rows: r2, n: r2.length, nilai: r2.reduce((t, x) => t + x.nilai, 0) }; };
+  const tunggak = kira(v.tunggak.rows);
+  const bulan = v.bulan.map((b) => ({ ...b, ...kira(b.rows) }));
+  return { ...v, tunggak, bulan, jumlah: tunggak.nilai + bulan.reduce((t, b) => t + b.nilai, 0) };
+}
 const n = (v) => `<td class="n">${esc(fmtRM(v))}</td>`;
 
-function data(tahun, bulan) {
+function data(tahun, bulan, un) {
   const bayar = state.records.filter((r) => r.dibayar && r.tarikhBayar && r.tarikhBayar.getUTCFullYear() === tahun
-    && (bulan < 0 || r.tarikhBayar.getUTCMonth() === bulan)).sort((a, b) => a.tarikhBayar - b.tarikhBayar);
+    && (bulan < 0 || r.tarikhBayar.getUTCMonth() === bulan) && (!un || unitOf(r) === un)).sort((a, b) => a.tarikhBayar - b.tarikhBayar);
   const jumlah = bayar.reduce((s, r) => s + r.dibayar, 0);
   const unit = new Map();
   for (const r of bayar) {
-    const u = r.unit || (jenisInfo(r.jenis) || {}).unit || 'Lain-lain';
+    const u = unitOf(r);
     if (!unit.has(u)) unit.set(u, new Map());
     const m = unit.get(u);
     const x = m.get(r.jenis) || { n: 0, v: 0 };
@@ -37,12 +48,13 @@ function data(tahun, bulan) {
   return { bayar, jumlah, unit, ikutBulan };
 }
 
-function dokumen(tahun, bulan) {
-  const d = data(tahun, bulan);
-  const c = counts();
-  const u = unjuran();
-  const tamat = state.records.filter((r) => r.status === 'TAMAT').sort((a, b) => b.tamat - a.tamat);
-  const akan = state.records.filter((r) => r.status === 'AKAN TAMAT').sort((a, b) => a.tamat - b.tamat);
+function dokumen(tahun, bulan, un) {
+  const d = data(tahun, bulan, un);
+  const c = kiraUnit(un);
+  const u = unjuranUnit(un);
+  const dlm = (r) => !un || unitOf(r) === un;
+  const tamat = state.records.filter((r) => r.status === 'TAMAT' && dlm(r)).sort((a, b) => b.tamat - a.tamat);
+  const akan = state.records.filter((r) => r.status === 'AKAN TAMAT' && dlm(r)).sort((a, b) => a.tamat - b.tamat);
   const tempoh = bulan >= 0 ? `${BULAN[bulan]} ${tahun}` : `Januari hingga Disember ${tahun}`;
   const majlis = setting('nama majlis');
   const now = new Date();
@@ -52,7 +64,7 @@ function dokumen(tahun, bulan) {
   const tiada = (t) => `<p class="lp-s">${esc(t)}</p>`;
   const s = [];
   if (pilih.has('unit')) {
-    s.push(`<h2>Kutipan ikut unit dan jenis permit</h2>${d.bayar.length ? jadual('<th>Unit</th><th>Jenis permit</th><th class="n">Bayaran</th><th class="n">Jumlah (RM)</th>',
+    s.push(`<h2>${un ? 'Kutipan ikut jenis permit' : 'Kutipan ikut unit dan jenis permit'}</h2>${d.bayar.length ? jadual('<th>Unit</th><th>Jenis permit</th><th class="n">Bayaran</th><th class="n">Jumlah (RM)</th>',
       unitRows.map(([un, m]) => [...m.entries()].sort((a, b) => b[1].v - a[1].v).map(([j, x], i) => `<tr><td>${i ? '' : esc(unitNama(un))}</td><td>${esc(scase(j))}</td><td class="n">${x.n}</td>${n(x.v)}</tr>`).join('')).join(''),
       `<td colspan="2">Jumlah</td><td class="n">${d.bayar.length}</td>${n(d.jumlah)}`) : tiada('Tiada bayaran direkodkan dalam tempoh ini.')}`);
   }
@@ -82,6 +94,7 @@ function dokumen(tahun, bulan) {
   }
   return `<article class="lp-doc" id="lp-doc">
     <h1>Laporan Permit Bahagian Penguatkuasa</h1>
+    ${un ? `<div class="lp-unit">${esc(unitPenuh(un))}</div>` : ''}
     <div class="lp-s">${esc([majlis ? tcase(majlis) : '', `Tempoh: ${tempoh}`].filter(Boolean).join(' · '))}</div>
     <div class="lp-s">Dijana ${esc(fmtLong(today()))}, ${esc(fmtJam(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes()))))}${esc(oleh)} · Monitoring System SDC</div>
     <div class="lp-kpi">
@@ -101,10 +114,12 @@ export default {
     const ys = years();
     const tahun = Number(ctx.q.get('tahun')) || ys[0] || today().getUTCFullYear();
     const bulan = ctx.q.has('bulan') ? Number(ctx.q.get('bulan')) : -1;
+    const un = cariUnit(ctx.q.get('unit'));
     return `<div class="page wide">
       ${header('Laporan PDF', { back: '#/hasil', sub: 'Ringkasan kutipan dan status permit untuk dicetak atau dihantar' })}
       <section class="card lp-ctl-card">
         <div class="lp-ctl">
+          <div class="fld"><label class="lbl" for="lp-u">Unit</label><select id="lp-u" class="inp sel"><option value="">Semua unit</option>${senaraiUnit().map((x) => `<option value="${unitKunci(x)}"${x === un ? ' selected' : ''}>${esc(unitPenuh(x))}</option>`).join('')}</select></div>
           <div class="fld"><label class="lbl" for="lp-t">Tahun</label><select id="lp-t" class="inp sel">${ys.map((y) => `<option${y === tahun ? ' selected' : ''}>${y}</option>`).join('')}</select></div>
           <div class="fld"><label class="lbl" for="lp-b">Bulan</label><select id="lp-b" class="inp sel"><option value="-1">Sepanjang tahun</option>${BULAN.map((b, i) => `<option value="${i}"${i === bulan ? ' selected' : ''}>${b}</option>`).join('')}</select></div>
           <button type="button" class="btn primary" id="lp-cetak">${I.download}Cetak / Simpan PDF</button>
@@ -112,15 +127,17 @@ export default {
         <div class="lp-ck">${BAHAGIAN.map(([k, l]) => `<label><input type="checkbox" class="cb" data-bhg="${k}"${pilih.has(k) ? ' checked' : ''}>${esc(l)}</label>`).join('')}</div>
         <p class="sub" style="margin:0">Dalam dialog cetak, pilih "Simpan sebagai PDF" untuk dapatkan fail PDF. Di telefon: Kongsi, kemudian Cetak.</p>
       </section>
-      ${dokumen(tahun, bulan)}
+      ${dokumen(tahun, bulan, un)}
     </div>`;
   },
   bind(el, ctx) {
     const pergi = () => {
       const t = el.querySelector('#lp-t').value;
       const b = el.querySelector('#lp-b').value;
-      ctx.go(`#/laporan?tahun=${t}${b !== '-1' ? `&bulan=${b}` : ''}`);
+      const un = el.querySelector('#lp-u').value;
+      ctx.go(`#/laporan?tahun=${t}${b !== '-1' ? `&bulan=${b}` : ''}${un ? `&unit=${un}` : ''}`);
     };
+    el.querySelector('#lp-u').addEventListener('change', pergi);
     el.querySelector('#lp-t').addEventListener('change', pergi);
     el.querySelector('#lp-b').addEventListener('change', pergi);
     el.addEventListener('change', (e) => {
@@ -133,7 +150,8 @@ export default {
       const lama = document.title;
       const t = el.querySelector('#lp-t').value;
       const b = Number(el.querySelector('#lp-b').value);
-      document.title = `Laporan permit ${b >= 0 ? `${BULAN[b]} ` : ''}${t} (${isoDate(today())})`;
+      const un = cariUnit(el.querySelector('#lp-u').value);
+      document.title = `Laporan permit ${un ? `${unitNama(un)} ` : ''}${b >= 0 ? `${BULAN[b]} ` : ''}${t} (${isoDate(today())})`;
       window.print();
       setTimeout(() => { document.title = lama; }, 1000);
     });
