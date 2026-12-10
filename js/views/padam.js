@@ -22,7 +22,7 @@ export function sahkanPadam(rows) {
       <p class="sub" style="margin:0">${satu ? 'Rekod' : 'Semua rekod ini'} dibuang dari DAFTAR${jumlah ? ` dan kutipan berkurang ${esc(fmtRM(jumlah))}` : ''}. Boleh dipulihkan dari Tong sampah dalam masa ${TONG_HARI} hari.${refs.length ? ` Pautan pembaharuan dalam ${esc(refs.join(', '))} dibuang, dan dipaut semula jika dipulihkan.` : ''}</p>
       <div class="fld"><label class="lbl" for="p-sebab">Sebab (tidak wajib)</label>
         <input id="p-sebab" class="inp" autocomplete="off" placeholder="Contoh: berganda dengan rekod lain"></div>
-      <button type="button" class="btn big" id="p-ok" style="background:var(--rose);color:#1f0a0a">${I.trash}Alih ke Tong sampah</button>
+      <button type="button" class="btn big" id="p-ok" style="background:var(--rose);color:var(--rose-ink)">${I.trash}Alih ke Tong sampah</button>
       <button type="button" class="btn ghost wide" data-close>Batal</button>`, (sheet) => {
       const ok = sheet.querySelector('#p-ok');
       ok.addEventListener('click', () => { hasil = { sebab: sheet.querySelector('#p-sebab').value.trim() }; close(); });

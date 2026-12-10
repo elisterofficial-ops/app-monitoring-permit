@@ -4,7 +4,7 @@
 import { I } from '../icons.js';
 import { esc, fmtRM, fmtLong, fmtMed, fmtShort, fmtK, today, timeAgo, dayName, tcase, BULAN, BULAN_PENDEK, addMonths, ymd } from '../util.js';
 import { state, counts, perhatian, hasil, groupByJenis, canEdit } from '../store.js';
-import { initials, recordRow, groupHead, isWide, badge } from '../ui.js';
+import { initials, recordRow, groupHead, isWide, badge, temaBtn } from '../ui.js';
 import { senaraiIsu } from '../semak.js';
 
 const unitName = (u) => tcase(String(u).replace(/^UNIT\s+/i, ''));
@@ -37,9 +37,12 @@ function phone() {
           <span class="sub">${esc(`${dayName(today())}, ${fmtLong(today())}`)}</span>
           <h1 class="h1">Monitoring System SDC</h1>
         </div>
-        <a class="who" href="#/profil" aria-label="Profil dan tetapan">
-          ${state.ketua ? '<img class="who-logo" src="icons/icon-192.png" alt="" width="44" height="44">' : `<span class="avatar">${esc(initials(u.name, u.email))}</span>`}
-        </a>
+        <div class="top-r">
+          ${temaBtn()}
+          <a class="who" href="#/profil" aria-label="Profil dan tetapan">
+            ${state.ketua ? '<img class="who-logo" src="icons/icon-192.png" alt="" width="44" height="44">' : `<span class="avatar">${esc(initials(u.name, u.email))}</span>`}
+          </a>
+        </div>
       </div>
 
       <a class="search" href="#/cari">${I.search}<span>Cari nama, no. permit atau lokasi</span></a>

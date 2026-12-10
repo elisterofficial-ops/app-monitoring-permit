@@ -48,6 +48,16 @@ function kadUrus() {
     </section>`;
 }
 
+// Rupa paparan: ikut tetapan telefon atau komputer, gelap ("Bilik operasi") atau terang ("Rasmi"). Disimpan di peranti ini.
+function kadRupa() {
+  const p = window.ampTema ? window.ampTema.pilihan() : 'auto';
+  const o = (v, label) => `<button type="button" role="radio" aria-checked="${p === v}" data-rupa="${v}">${label}</button>`;
+  return `<section class="card" aria-labelledby="rupa-h">
+      <div><h2 class="h2" id="rupa-h">Rupa paparan</h2><span class="sub">Disimpan di peranti ini sahaja.</span></div>
+      <div class="seg" role="radiogroup" aria-labelledby="rupa-h">${o('auto', 'Ikut peranti')}${o('gelap', 'Gelap')}${o('terang', 'Terang')}</div>
+    </section>`;
+}
+
 // Paparan tambahan untuk semua peranan. Di PC, semuanya juga ada dalam menu tepi.
 function kadPaparan() {
   const i = (href, tajuk, sub) => `<a class="row-i" href="${href}"><span class="row-m"><span class="row-n">${tajuk}</span><span class="row-s">${sub}</span></span>${I.chevron}</a>`;
@@ -159,6 +169,7 @@ export default {
           ${state.demo || state.ketua ? '' : `<a class="btn ghost sm" href="https://docs.google.com/spreadsheets/d/${esc(state.sheetId)}/edit" target="_blank" rel="noopener">${I.sheet}Buka Sheet</a>`}
         </div>
       </section>
+      ${kadRupa()}
       ${kadPaparan()}
       ${kadUrus()}
       ${state.role === 'ADMIN' ? kadKetua() : ''}
@@ -175,6 +186,9 @@ export default {
     </div>`;
   },
   bind(el, ctx) {
+    el.querySelectorAll('[data-rupa]').forEach((b) => b.addEventListener('click', () => {
+      if (window.ampTema) window.ampTema.tetap(b.dataset.rupa);
+    }));
     el.querySelector('#reload').addEventListener('click', async (e) => {
       const b = e.currentTarget;
       busy(b, true, 'Memuat…');

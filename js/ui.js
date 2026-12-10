@@ -121,6 +121,15 @@ export function header(title, { back = '#/utama', right = '', sub = '' } = {}) {
   </header>`;
 }
 
+// Butang matahari/bulan: tukar antara mod gelap dan terang. Tindakan dipasang sekali dalam app.js (data-tema-togol).
+export function temaBtn(cls = 'icon-btn tema-btn', label = false) {
+  const t = window.ampTema ? window.ampTema.berkesan() : 'gelap';
+  const ke = t === 'gelap' ? 'terang' : 'gelap';
+  const ic = t === 'gelap' ? I.sun : I.moon;
+  if (label) return `<button type="button" class="${cls}" data-tema-togol>${ic}<span>Mod ${ke}</span></button>`;
+  return `<button type="button" class="${cls}" data-tema-togol aria-label="Tukar ke mod ${ke}" title="Tukar ke mod ${ke}">${ic}</button>`;
+}
+
 export function empty(title, text = '', action = '') {
   return `<div class="empty"><div class="empty-t">${esc(title)}</div>${text ? `<div class="sub">${esc(text)}</div>` : ''}${action}</div>`;
 }

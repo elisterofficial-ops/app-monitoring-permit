@@ -2,7 +2,7 @@
 import { I } from './icons.js';
 import { hasToken, signIn, signOut, AuthError } from './google.js';
 import { state, load, loadCache, hasCache, canEdit, setting, versiSheet } from './store.js';
-import { toast, openSheet, busy, initials, isWide, WIDE } from './ui.js';
+import { toast, openSheet, busy, initials, isWide, WIDE, temaBtn } from './ui.js';
 import { parseSheetId, esc, tcase, scase } from './util.js';
 import { parseKetua, ketuaTersimpan, simpanKetua, buangKetua, samaKetua, PautanError } from './ketua.js';
 import { loginView } from './views/login.js';
@@ -109,6 +109,7 @@ function renderSide(active) {
         ${item('kadar', sideIc(SIDE_IC.kadar), 'Kadar dan jenis')}
         ${state.role === 'ADMIN' ? item('pengguna', sideIc(SIDE_IC.pengguna), 'Pengguna', state.tetapan.users.length, 'mute') : ''}
       </div>` : ''}
+      ${temaBtn('side-i side-tema', true)}
       <a href="#/profil" class="side-prof${a === 'profil' ? ' on' : ''}"${a === 'profil' ? ' aria-current="page"' : ''}>
         ${state.ketua ? '<img class="side-av" src="icons/icon-192.png" alt="" width="36" height="36">' : `<span class="side-av" aria-hidden="true">${esc(initials(u.name, u.email))}</span>`}
         <span class="side-bt"><span class="side-pn">${esc(nama)}</span><span class="side-sub">${esc(ROLE[state.role] || 'Profil')}</span></span>
@@ -117,6 +118,12 @@ function renderSide(active) {
 }
 
 const go = (hash) => { location.hash = hash; };
+
+// Tukar mod gelap/terang dari mana-mana butang data-tema-togol, kemudian lukis semula supaya warna carta dan peta ikut.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-tema-togol]') && window.ampTema) window.ampTema.togol();
+});
+if (window.ampTema) window.ampTema.dengar(() => { if (started) route(true); });
 
 // Muat semula data. Jika pautan ketua sudah dimatikan, keluar terus dari paparan.
 async function muatSemula() {

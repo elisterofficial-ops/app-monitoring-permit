@@ -12,7 +12,7 @@ function sahkan(tajuk, teks, butang) {
   return new Promise((resolve) => {
     let ok = false;
     const close = openSheet(`<h2 class="h2">${esc(tajuk)}</h2><p class="sub" style="margin:0">${esc(teks)}</p>
-      <button type="button" class="btn big" id="t-ok" style="background:var(--rose);color:#1f0a0a">${I.trash}${esc(butang)}</button>
+      <button type="button" class="btn big" id="t-ok" style="background:var(--rose);color:var(--rose-ink)">${I.trash}${esc(butang)}</button>
       <button type="button" class="btn ghost wide" data-close>Batal</button>`, (sheet) => {
       sheet.querySelector('#t-ok').addEventListener('click', () => { ok = true; close(); });
     }, () => resolve(ok));

@@ -2,7 +2,8 @@ import { esc, fmtRM, fmtNum, fmtK, BULAN, BULAN_PENDEK, today, scase, tcase } fr
 import { years, hasil } from '../store.js';
 import { tabHasil, renderUnjuran, bindUnjuran } from './unjuran-v.js';
 
-const PALETTE = ['#22d3ee', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#60a5fa', '#f472b6', '#a3e635', '#94a3b8'];
+// Warna ikut tema (token --p1 hingga --p9 dalam app.css).
+const PALETTE = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', 'var(--p5)', 'var(--p6)', 'var(--p7)', 'var(--p8)', 'var(--p9)'];
 
 const unitName = (u) => tcase(u.replace(/^UNIT\s+/i, ''));
 const desc = (a, b) => b[1] - a[1];

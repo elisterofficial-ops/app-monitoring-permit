@@ -122,7 +122,7 @@ export default {
       for (const { k, rows: rs } of kump.values()) {
         rs.sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3));
         const c = W[rs[0].status] || W.lain;
-        const m = L.circleMarker(k, { radius: rs.length > 1 ? 10 : 8, color: '#0b0d10', weight: 2, fillColor: c, fillOpacity: 0.95 }).addTo(map);
+        const m = L.circleMarker(k, { radius: rs.length > 1 ? 10 : 8, color: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0a0b0c', weight: 2, fillColor: c, fillOpacity: 0.95 }).addTo(map);
         m.bindPopup(`<div class="pt-pop">${rs.map((r) => `<div style="margin-bottom:6px"><b>${esc(r.nama)}</b>${esc([scase(r.jenis), r.kawasan ? tcase(r.kawasan) : '', r.tamat ? `${r.status === 'SAH' ? 'Sah hingga' : STATUS[r.status] ? STATUS[r.status].label : r.status} ${fmtMed(r.tamat)}` : ''].filter(Boolean).join(' · '))}<br><a href="#/permit/${encodeURIComponent(r.id)}">Buka ${esc(r.id)}</a></div>`).join('')}</div>`);
         titik.push(k);
       }
