@@ -138,7 +138,8 @@ export function detailBody(r, { link = pageLink } = {}) {
   if (r.koordinat) qa.push(`<a class="qa" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Lokasi</a>`);
   else if (edit) qa.push(`<button type="button" class="qa dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);
   if (edit) qa.push(`<a class="qa" href="#/sunting/${encodeURIComponent(r.id)}">${I.edit}Sunting</a>`);
-  else qa.push(`<a class="qa" href="${wa}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
+  // Pautan lihat sahaja tidak menerima nombor telefon, jadi tiada butang WhatsApp di situ.
+  else if (!state.ketua) qa.push(`<a class="qa" href="${wa}" target="_blank" rel="noopener">${I.wa}WhatsApp</a>`);
 
   const lain = [];
   if (r.permitAsal) lain.push(`<a class="bbtn" href="${esc(r.permitAsal)}" target="_blank" rel="noopener">${I.doc}Permit asal</a>`);
@@ -158,7 +159,7 @@ export function detailBody(r, { link = pageLink } = {}) {
 
   return `${statusKad(r)}
 
-      <div class="qas">${qa.join('')}</div>
+      ${qa.length ? `<div class="qas">${qa.join('')}</div>` : ''}
 
       <section class="pn by" aria-label="Bayaran">
         <div class="by-h"><span class="lbl-k">Bayaran</span>${r.dibayar ? '<span class="badge ok">Dibayar</span>' : '<span class="badge mute">Belum diisi</span>'}</div>
@@ -173,7 +174,7 @@ export function detailBody(r, { link = pageLink } = {}) {
         ${kv(r.status === 'REKOD' ? 'Tarikh' : 'Tempoh', tempoh)}
         ${kv('Jenis tempoh', r.status === 'REKOD' ? 'Rekod sahaja' : esc(tempohLabel(r.tempoh)))}
         ${kv('No. permit', `${r.noPermit ? `<span class="mono">${esc(r.noPermit)}</span>` : belum}${!r.noPermit && edit ? ' <button type="button" class="mini" data-act="imbas">Imbas</button>' : ''}`)}
-        ${kv('Telefon', r.telefon ? `<a href="tel:${esc(r.telefon.replace(/\s/g, ''))}">${esc(r.telefon)}</a>` : belum)}
+        ${state.ketua ? '' : kv('Telefon', r.telefon ? `<a href="tel:${esc(r.telefon.replace(/\s/g, ''))}">${esc(r.telefon)}</a>` : belum)}
         ${r.k10 || r.k20 || r.hiburan ? kv('Tambahan', esc([r.k10 ? `${r.k10} khemah 10x10` : '', r.k20 ? `${r.k20} khemah 20x20` : '', r.hiburan ? `${r.hiburan} hiburan` : ''].filter(Boolean).join(', '))) : ''}
         ${beza ? kv('Jumlah ikut kadar', `<span class="mono">${esc(fmtRM(r.jumlah))}</span>`) : ''}
         ${!state.ketua && r.pengurus ? kv('Pengurus premis', esc(r.pengurus)) : ''}

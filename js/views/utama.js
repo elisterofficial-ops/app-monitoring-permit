@@ -48,8 +48,9 @@ function phone(ctx) {
   const peta = petaKecil(rows.filter((r) => ['SAH', 'AKAN TAMAT', 'TAMAT'].includes(r.status)));
   const tab0 = tamat.length ? 'tamat' : 'akan';
   const PER = 5;
+  const uq = kunci ? `&unit=${kunci}` : '';
   const senarai = (list, lalu) => list.slice(0, PER).map((r) => barisTindakan(r, lalu)).join('')
-    + (list.length > PER ? `<a class="btn ghost wide" href="#/cari?status=${lalu ? 'TAMAT' : 'AKAN%20TAMAT'}">Lihat semua ${list.length} ${lalu ? 'tamat' : 'akan tamat'}</a>` : '');
+    + (list.length > PER ? `<a class="btn ghost wide" href="#/cari?status=${lalu ? 'TAMAT' : 'AKAN%20TAMAT'}${uq}">Lihat semua ${list.length} ${lalu ? 'tamat' : 'akan tamat'}</a>` : '');
 
   let tengah;
   if (!u) {
@@ -111,9 +112,9 @@ function phone(ctx) {
         <div class="pk-big"><span class="pk-n">${aktif}</span><span class="sub2">permit dalam pantauan</span></div>
         ${aktif ? `<div class="stk besar"><i class="ok" style="flex:${c.SAH} 1 0"></i><i class="warn" style="flex:${c['AKAN TAMAT']} 1 0"></i><i class="bad" style="flex:${c.TAMAT} 1 0"></i></div>` : ''}
         <div class="pk-3">
-          <a href="#/cari?status=SAH"><b class="ok-t">${c.SAH}</b><span class="lbl-k">Sah</span></a>
-          <a href="#/cari?status=AKAN%20TAMAT"><b class="amber">${c['AKAN TAMAT']}</b><span class="lbl-k">≤ 30 hari</span></a>
-          <a href="#/cari?status=TAMAT"><b class="bad-t">${c.TAMAT}</b><span class="lbl-k">Tamat</span></a>
+          <a href="#/cari?status=SAH${uq}"><b class="ok-t">${c.SAH}</b><span class="lbl-k">Sah</span></a>
+          <a href="#/cari?status=AKAN%20TAMAT${uq}"><b class="amber">${c['AKAN TAMAT']}</b><span class="lbl-k">≤ 30 hari</span></a>
+          <a href="#/cari?status=TAMAT${uq}"><b class="bad-t">${c.TAMAT}</b><span class="lbl-k">Tamat</span></a>
         </div>
       </section>
 
@@ -272,7 +273,8 @@ function statusSpan(r) {
   return badge(r.status);
 }
 
-function perluTable(list) {
+// uq: penapis unit untuk pautan ke Jadual (kosong bila semua unit).
+function perluTable(list, uq = '') {
   const PER = 4;
   const edit = canEdit();
   const n = edit ? 5 : 4;
@@ -291,13 +293,13 @@ function perluTable(list) {
           <td>${statusSpan(r)}</td>
           ${edit ? `<td class="num">${boleBaharui(r) ? `<a class="renew" href="#/baharui/${encodeURIComponent(r.id)}">Baharui</a>` : ''}</td>` : ''}
         </tr>`).join('')}
-        ${lagi > 0 ? `<tr class="more"><td colspan="${n}"><a class="small" href="#/jadual?status=perhatian&jenis=${encodeURIComponent(g.jenis)}">Lihat ${lagi} lagi ${esc(g.jenis.toLowerCase())}</a></td></tr>` : ''}
+        ${lagi > 0 ? `<tr class="more"><td colspan="${n}"><a class="small" href="#/jadual?status=perhatian&jenis=${encodeURIComponent(g.jenis)}${uq}">Lihat ${lagi} lagi ${esc(g.jenis.toLowerCase())}</a></td></tr>` : ''}
       </tbody>`;
   }).join('');
   const t = list.filter((r) => r.status === 'TAMAT').length;
   return `<section class="card dcard flush">
       <div class="card-h pad"><div><h2 class="h2">Perlu tindakan</h2><span class="sub">${t} tamat, ${list.length - t} akan tamat dalam 30 hari</span></div>
-        <a class="small" href="#/jadual?status=perhatian">Buka dalam Jadual</a></div>
+        <a class="small" href="#/jadual?status=perhatian${uq}">Buka dalam Jadual</a></div>
       ${list.length ? `<div class="tscroll"><table class="tbl">
         <thead><tr><th scope="col">Nama</th><th scope="col">Lokasi</th><th scope="col">Tarikh tamat</th><th scope="col">Status</th>${edit ? '<th scope="col"><span class="sr">Tindakan</span></th>' : ''}</tr></thead>
         ${body}
@@ -341,6 +343,7 @@ function pc(ctx) {
   const rows = rekodUnit(u);
   const akan = rows.filter((r) => r.status === 'AKAN TAMAT');
   const tamat = rows.filter((r) => r.status === 'TAMAT');
+  const uq = u ? `&unit=${unitKunci(u)}` : '';
   return `<div class="page full dash">
       ${offline()}
       <div class="dtop">
@@ -362,9 +365,9 @@ function pc(ctx) {
       ${tabUnit(u, (k) => `#/utama${k ? `?unit=${k}` : ''}`)}
 
       <div class="kpis">
-        ${kpi('ok', 'Sah', String(c.SAH), 'permit masih berjalan', '#/jadual?status=SAH')}
-        ${kpi('warn', 'Akan tamat', String(c['AKAN TAMAT']), akan.length ? pecahan(akan) : 'tiada dalam 30 hari', '#/jadual?status=AKAN%20TAMAT')}
-        ${kpi('bad', 'Tamat', String(c.TAMAT), tamat.length ? pecahan(tamat) : 'tiada', '#/jadual?status=TAMAT')}
+        ${kpi('ok', 'Sah', String(c.SAH), 'permit masih berjalan', `#/jadual?status=SAH${uq}`)}
+        ${kpi('warn', 'Akan tamat', String(c['AKAN TAMAT']), akan.length ? pecahan(akan) : 'tiada dalam 30 hari', `#/jadual?status=AKAN%20TAMAT${uq}`)}
+        ${kpi('bad', 'Tamat', String(c.TAMAT), tamat.length ? pecahan(tamat) : 'tiada', `#/jadual?status=TAMAT${uq}`)}
         ${kpi('', `Kutipan ${y}${u ? ` · ${unitPendek(u)}` : ''}`, fmtRM(ini.total), `${ini.count} bayaran · ${y - 1}: ${fmtRM(lalu.total)}`, `#/hasil${u ? `?unit=${unitKunci(u)}` : ''}`)}
       </div>
 
@@ -374,7 +377,7 @@ function pc(ctx) {
       </div>
 
       <div class="dgrid">
-        ${perluTable(list)}
+        ${perluTable(list, uq)}
         <div class="dcol">
           ${betulCard()}
           ${bulanDepan(u)}

@@ -8,6 +8,7 @@ import { toast, busy, openSheet, empty, jenisIcon, badge } from '../ui.js';
 import { detailBody, bindDetail, jenisTag } from './butiran.js';
 import { sahkanPadam, toastPadam } from './padam.js';
 import { baharu, isBaharu, infoBaharu, muatBaharu, HARI_BAHARU } from '../baharu.js';
+import { unitOf, cariUnit, senaraiUnit, unitKunci, unitPendek } from '../unit.js';
 
 const STATUS_F = [
   ['aktif', 'Aktif', (r) => r.status === 'SAH' || r.status === 'AKAN TAMAT' || r.status === 'TAMAT'],
@@ -41,6 +42,7 @@ function readParams(q) {
     q: q.get('q') || '',
     status: statusF().some(([k]) => k === st) ? st : 'aktif',
     jenis: (q.get('jenis') || '').toUpperCase(),
+    unit: cariUnit(q.get('unit')) ? q.get('unit') : '',
     kawasan: (q.get('kawasan') || '').toUpperCase(),
     tahun: q.get('tahun') || '',
     kumpul: q.get('kumpul') === 'tiada' ? 'tiada' : 'jenis',
@@ -56,6 +58,7 @@ function toQuery(p, extra = {}) {
   if (o.q) s.set('q', o.q);
   if (o.status !== 'aktif') s.set('status', o.status);
   if (o.jenis) s.set('jenis', o.jenis);
+  if (o.unit) s.set('unit', o.unit);
   if (o.kawasan) s.set('kawasan', o.kawasan);
   if (o.tahun) s.set('tahun', o.tahun);
   if (o.kumpul !== 'jenis') s.set('kumpul', o.kumpul);
@@ -69,7 +72,9 @@ function toQuery(p, extra = {}) {
 // Semua tapisan kecuali status (bilangan pada butang status ikut tapisan lain).
 function baseRows(p) {
   const n = norm(p.q);
+  const u = cariUnit(p.unit);
   return state.records.filter((r) => (!p.jenis || r.jenis === p.jenis)
+    && (!u || unitOf(r) === u)
     && (!p.kawasan || r.kawasan === p.kawasan)
     && (!p.tahun || (r.mula && String(r.mula.getUTCFullYear()) === p.tahun))
     && (!n || norm([r.nama, r.noPermit, r.id, r.idLama, r.kawasan, r.kedudukan, r.pengurus, r.jenis, r.resit].join('|')).includes(n)));
@@ -221,6 +226,7 @@ export default {
             <kbd aria-hidden="true">/</kbd>
           </div>
           <label><span class="sr">Kumpul senarai</span><select class="sel" id="jd-kumpul">${opt('jenis', 'Kumpul ikut jenis', p.kumpul)}${opt('tiada', 'Tanpa kumpulan', p.kumpul)}</select></label>
+          <label><span class="sr">Unit</span><select class="sel" id="jd-unit">${opt('', 'Semua unit', p.unit)}${senaraiUnit().map((x) => opt(unitKunci(x), unitPendek(x), p.unit)).join('')}</select></label>
           <label><span class="sr">Jenis permit</span><select class="sel" id="jd-jenis">${opt('', 'Semua jenis', p.jenis)}${jenisList().map((j) => opt(j, scase(j), p.jenis)).join('')}</select></label>
           <label><span class="sr">Kawasan</span><select class="sel" id="jd-kawasan">${opt('', 'Semua kawasan', p.kawasan)}${kawasanList().map((k) => opt(k, tcase(k), p.kawasan)).join('')}</select></label>
           <label><span class="sr">Tahun mula</span><select class="sel" id="jd-tahun">${opt('', 'Semua tahun', p.tahun)}${tahunList().map((y) => opt(y, y, p.tahun)).join('')}</select></label>
@@ -347,7 +353,7 @@ export default {
             <thead><tr>${header(cols)}</tr></thead>
             ${body}
           </table>` : modBaharu
-            ? empty(baharu() ? 'Tiada permit baharu' : 'Membaca log aktiviti…', baharu() ? `Tiada permit ditambah melalui app dalam ${HARI_BAHARU} hari lepas${p.q || p.jenis || p.kawasan || p.tahun ? ' yang sepadan dengan tapisan ini' : ''}.` : 'Senarai permit baharu sedang disediakan.')
+            ? empty(baharu() ? 'Tiada permit baharu' : 'Membaca log aktiviti…', baharu() ? `Tiada permit ditambah melalui app dalam ${HARI_BAHARU} hari lepas${p.q || p.unit || p.jenis || p.kawasan || p.tahun ? ' yang sepadan dengan tapisan ini' : ''}.` : 'Senarai permit baharu sedang disediakan.')
             : empty('Tiada rekod dijumpai', 'Cuba sebahagian nama sahaja, atau tukar tapisan.')}
         </section>
         ${r ? `<aside class="panel" id="jd-panel" aria-label="Butiran permit ${esc(r.nama)}">
@@ -407,6 +413,7 @@ export default {
     q.addEventListener('input', debounce(() => { p.q = q.value.trim(); refilter(); }, 150));
     const onSel = (id, key) => el.querySelector(id).addEventListener('change', (e) => { p[key] = e.target.value; refilter(); });
     onSel('#jd-kumpul', 'kumpul');
+    onSel('#jd-unit', 'unit');
     onSel('#jd-jenis', 'jenis');
     onSel('#jd-kawasan', 'kawasan');
     onSel('#jd-tahun', 'tahun');

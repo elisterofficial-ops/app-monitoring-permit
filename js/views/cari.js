@@ -5,6 +5,7 @@ import { esc, norm, debounce, scase, fmtShort, fmtJam } from '../util.js';
 import { state, groupByJenis } from '../store.js';
 import { recordRow, empty, groupHead } from '../ui.js';
 import { baharu, isBaharu, infoBaharu, muatBaharu, HARI_BAHARU } from '../baharu.js';
+import { unitOf, cariUnit, unitKunci, unitPendek, jenisUnit } from '../unit.js';
 
 const FILTERS = [
   ['semua', 'Semua'],
@@ -27,9 +28,10 @@ function match(r, f) {
   return r.status === f;
 }
 
-export function search(q, f, j) {
+// u: unit (dari tab unit di Utama), kosong untuk semua unit.
+export function search(q, f, j, u = null) {
   const n = norm(q);
-  let rows = state.records.filter((r) => match(r, f) && (!j || r.jenis === j));
+  let rows = state.records.filter((r) => match(r, f) && (!j || r.jenis === j) && (!u || unitOf(r) === u));
   if (n) {
     rows = rows.filter((r) => norm([r.nama, r.noPermit, r.id, r.idLama, r.kawasan, r.kedudukan, r.pengurus, r.jenis].join('|')).includes(n));
   }
@@ -42,10 +44,13 @@ export function search(q, f, j) {
     || (a.status === 'AKAN TAMAT' ? (a.baki ?? 0) - (b.baki ?? 0) : (b.tamat || b.mula || 0) - (a.tamat || a.mula || 0)));
 }
 
-function jenisAda() {
+function jenisAda(u) {
   const s = new Set(state.records.map((r) => r.jenis).filter(Boolean));
-  return [...s].sort();
+  return u ? jenisUnit(u).filter((x) => s.has(x)) : [...s].sort();
 }
+
+const pilihanJenis = (u, j) => `<option value="">Semua jenis</option>
+            ${jenisAda(u).map((x) => `<option value="${esc(x)}"${x === j ? ' selected' : ''}>${esc(scase(x))}</option>`).join('')}`;
 
 export default {
   nav: 'cari',
@@ -53,8 +58,10 @@ export default {
     const q = ctx.q.get('q') || '';
     const f = ctx.q.get('status') || 'semua';
     const j = ctx.q.get('jenis') || '';
+    const u = cariUnit(ctx.q.get('unit'));
     return `<div class="page">
       <h1 class="h1">Cari permit</h1>
+      ${u ? `<p class="cari-unit sub">Unit ${esc(unitPendek(u))} sahaja · <button type="button" class="link" id="unit-x">Tunjuk semua unit</button></p>` : ''}
       <div class="search">
         <label class="sr" for="q">Cari permit</label>
         ${I.search}
@@ -68,8 +75,7 @@ export default {
         <span class="count" id="count"></span>
         <label><span class="sr">Jenis permit</span>
           <select class="sel" id="jenis">
-            <option value="">Semua jenis</option>
-            ${jenisAda().map((x) => `<option value="${esc(x)}"${x === j ? ' selected' : ''}>${esc(scase(x))}</option>`).join('')}
+            ${pilihanJenis(u, j)}
           </select>
         </label>
       </div>
@@ -80,6 +86,7 @@ export default {
     let q = ctx.q.get('q') || '';
     let f = ctx.q.get('status') || 'semua';
     let j = ctx.q.get('jenis') || '';
+    let u = cariUnit(ctx.q.get('unit'));
     let limit = 40;
     const input = el.querySelector('#q');
     const clear = el.querySelector('.clear');
@@ -91,12 +98,13 @@ export default {
       if (q) p.set('q', q);
       if (f !== 'semua') p.set('status', f);
       if (j) p.set('jenis', j);
+      if (u) p.set('unit', unitKunci(u));
       const s = p.toString();
       history.replaceState(null, '', `#/cari${s ? `?${s}` : ''}`);
     };
 
     const draw = () => {
-      const rows = search(q, f, j);
+      const rows = search(q, f, j, u);
       if (f === 'baharu') {
         count.textContent = baharu() ? `${rows.length} permit ditambah dalam ${HARI_BAHARU} hari lepas` : 'Membaca log aktiviti…';
         // Senarai rata, terbaru di atas, dengan masa dan nama yang menambah.
@@ -161,6 +169,15 @@ export default {
     });
     out.addEventListener('click', (e) => {
       if (e.target.closest('[data-more]')) { limit += 60; draw(); }
+    });
+    // Buang penapis unit: senarai jenis kembali kepada semua unit.
+    el.querySelector('#unit-x')?.addEventListener('click', () => {
+      u = null;
+      el.querySelector('.cari-unit').remove();
+      el.querySelector('#jenis').innerHTML = pilihanJenis(null, j);
+      limit = 40;
+      sync();
+      draw();
     });
     // Data berubah di peranti lain: senarai dikemas kini di tempat, carian dan penapis kekal.
     const segarBaharu = () => {

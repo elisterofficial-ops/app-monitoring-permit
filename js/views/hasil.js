@@ -31,7 +31,6 @@ export default {
     const ys = years();
     const y = Number(ctx.q.get('tahun')) || ys[0];
     const u = cariUnit(ctx.q.get('unit'));
-    const kunci = u ? unitKunci(u) : '';
     const h = hasilUnit(y, u);
     const semua = senaraiUnit();
     const max = Math.max(...h.months, 0);
