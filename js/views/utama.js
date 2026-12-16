@@ -7,6 +7,7 @@ import { state, perhatian, groupByJenis, canEdit, isRekod } from '../store.js';
 import { initials, recordRow, groupHead, isWide, badge, temaBtn } from '../ui.js';
 import { senaraiIsu } from '../semak.js';
 import { petaKecil } from '../petakecil.js';
+import { capaian, barCapaian, teksCapaian } from '../sasaran.js';
 import { unitOf, unitPendek, unitPenuh, unitKunci, senaraiUnit, cariUnit, warnaUnit, rekodUnit, kiraUnit, hasilUnit, jenisUnit, tabUnit } from '../unit.js';
 
 const permit = (r) => `#/jadual?id=${encodeURIComponent(r.id)}`;
@@ -47,6 +48,7 @@ function phone(ctx) {
   const spark = h.months.map((v, i) => `<i class="${i === bln ? 'now' : ''}" style="height:${Math.max(2, Math.round((v / mx) * 30))}px"></i>`).join('');
   const peta = petaKecil(rows.filter((r) => ['SAH', 'AKAN TAMAT', 'TAMAT'].includes(r.status)));
   const tab0 = tamat.length ? 'tamat' : 'akan';
+  const ss = capaian(y, u);
   const PER = 5;
   const uq = kunci ? `&unit=${kunci}` : '';
   const senarai = (list, lalu) => list.slice(0, PER).map((r) => barisTindakan(r, lalu)).join('')
@@ -62,10 +64,11 @@ function phone(ctx) {
     const t = cx['AKAN TAMAT'] + cx.TAMAT;
     const v = h.byUnit.get(x) || 0;
     const p = Math.round((v / tot) * 100);
+    const cs = capaian(y, x);
     return `<a class="pn iu" href="${href({})(unitKunci(x))}">
             <span class="iu-r"><span class="b">${esc(unitPendek(x))}</span><span class="mono">${esc(fmtRM(v, 0))}</span></span>
-            <span class="iu-r sub"><span>${cx.SAH + t} aktif · <span class="${t ? 'amber' : 'ok-t'}">${t ? `${t} perlu tindakan` : 'semua sah'}</span></span><span>${p}% kutipan</span></span>
-            <span class="iu-bar"><i style="width:${p}%;background:${warnaUnit(x)}"></i></span>
+            <span class="iu-r sub"><span>${cx.SAH + t} aktif · <span class="${t ? 'amber' : 'ok-t'}">${t ? `${t} perlu tindakan` : 'semua sah'}</span></span><span>${ss ? (cs ? `${cs.peratus}% sasaran` : 'tiada sasaran') : `${p}% kutipan`}</span></span>
+            <span class="iu-bar"><i style="width:${ss ? Math.min(100, cs ? cs.peratus : 0) : p}%;background:${warnaUnit(x)}"></i></span>
           </a>`;
   }).join('')}
       </section>`;
@@ -123,6 +126,7 @@ function phone(ctx) {
           <span class="lbl-k">Kutipan ${y}</span>
           <span class="pk-tn">${esc(fmtRM(h.total, 0))}</span>
           <span class="sub">${h.count} bayaran</span>
+          ${ss ? `${barCapaian(ss)}<span class="sub${ss.capai ? ' ok-t' : ''}">${esc(teksCapaian(ss))}</span>` : ''}
           <span class="pk-spark" aria-hidden="true">${spark}</span>
         </a>
         <a class="pn pk-t" href="#tindakan" data-ke="tindakan">
@@ -166,7 +170,7 @@ function betulPhone() {
     </a>`;
 }
 
-const ISU_LABEL = { BAYARAN: 'Bayaran pelik', BERGANDA: 'Mungkin berganda', TARIKH: 'Tarikh salah' };
+const ISU_LABEL = { BAYARAN: 'Bayaran pelik', SEPARUH: 'Bayaran diisi separuh', BERGANDA: 'Mungkin berganda', TARIKH: 'Tarikh salah', TEMPOH: 'Semak jenis tempoh' };
 function betulCard() {
   if (!canEdit()) return '';
   const { aktif } = senaraiIsu();
@@ -186,8 +190,8 @@ function pecahan(rows) {
   return g.length > 3 ? `${s}, dan lain-lain` : s;
 }
 
-function kpi(cls, label, value, sub, href) {
-  return `<a class="kpi" href="${href}"><span class="kpi-l ${cls}">${esc(label)}</span><span class="kpi-n">${esc(value)}</span><span class="kpi-s">${esc(sub)}</span></a>`;
+function kpi(cls, label, value, sub, href, lagi = '') {
+  return `<a class="kpi" href="${href}"><span class="kpi-l ${cls}">${esc(label)}</span><span class="kpi-n">${esc(value)}</span><span class="kpi-s">${esc(sub)}</span>${lagi}</a>`;
 }
 
 function carta(y, ini, lalu) {
@@ -227,13 +231,15 @@ function carta(y, ini, lalu) {
 
 function ikutUnit(y, ini, lalu) {
   const units = senaraiUnit().map((u) => [u, ini.byUnit.get(u) || 0]);
+  const ada = !!capaian(y);
   const rows = units.map(([u, v]) => {
     const p = ini.total ? Math.round((v / ini.total) * 100) : 0;
     const l = lalu.byUnit.get(u) || 0;
+    const cs = capaian(y, u);
     return `<div class="du">
         <div class="urow"><a href="#/utama?unit=${unitKunci(u)}">${esc(unitPendek(u))}</a><b class="mono">${esc(fmtRM(v))}</b></div>
-        <div class="ubar"><div style="width:${p}%;background:${warnaUnit(u)}"></div></div>
-        <span class="sub">${p}% · ${y - 1}: ${l ? esc(fmtRM(l)) : 'tiada rekod'}</span>
+        <div class="ubar"><div style="width:${ada ? Math.min(100, cs ? cs.peratus : 0) : p}%;background:${warnaUnit(u)}"></div></div>
+        <span class="sub">${ada ? (cs ? `<span class="${cs.capai ? 'ok-t' : ''}">${esc(teksCapaian(cs))}</span>` : 'Tiada sasaran') : `${p}%`} · ${y - 1}: ${l ? esc(fmtRM(l)) : 'tiada rekod'}</span>
       </div>`;
   }).join('');
   return `<section class="card dcard">
@@ -344,6 +350,7 @@ function pc(ctx) {
   const akan = rows.filter((r) => r.status === 'AKAN TAMAT');
   const tamat = rows.filter((r) => r.status === 'TAMAT');
   const uq = u ? `&unit=${unitKunci(u)}` : '';
+  const ss = capaian(y, u);
   return `<div class="page full dash">
       ${offline()}
       <div class="dtop">
@@ -368,7 +375,8 @@ function pc(ctx) {
         ${kpi('ok', 'Sah', String(c.SAH), 'permit masih berjalan', `#/jadual?status=SAH${uq}`)}
         ${kpi('warn', 'Akan tamat', String(c['AKAN TAMAT']), akan.length ? pecahan(akan) : 'tiada dalam 30 hari', `#/jadual?status=AKAN%20TAMAT${uq}`)}
         ${kpi('bad', 'Tamat', String(c.TAMAT), tamat.length ? pecahan(tamat) : 'tiada', `#/jadual?status=TAMAT${uq}`)}
-        ${kpi('', `Kutipan ${y}${u ? ` · ${unitPendek(u)}` : ''}`, fmtRM(ini.total), `${ini.count} bayaran · ${y - 1}: ${fmtRM(lalu.total)}`, `#/hasil${u ? `?unit=${unitKunci(u)}` : ''}`)}
+        ${kpi('', `Kutipan ${y}${u ? ` · ${unitPendek(u)}` : ''}`, fmtRM(ini.total), `${ini.count} bayaran · ${y - 1}: ${fmtRM(lalu.total)}`, `#/hasil${u ? `?unit=${unitKunci(u)}` : ''}`,
+    ss ? `${barCapaian(ss)}<span class="kpi-s${ss.capai ? ' ok-t' : ''}">${esc(teksCapaian(ss))}</span>` : '')}
       </div>
 
       <div class="dgrid">

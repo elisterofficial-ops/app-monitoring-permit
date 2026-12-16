@@ -2,6 +2,7 @@ import { esc, fmtRM, fmtNum, fmtK, BULAN, BULAN_PENDEK, today, scase } from '../
 import { I } from '../icons.js';
 import { years } from '../store.js';
 import { unitPendek, unitPenuh, unitKunci, senaraiUnit, cariUnit, warnaUnit, hasilUnit, tabUnit } from '../unit.js';
+import { kadSasaran, bukaSasaran } from '../sasaran.js';
 import { tabHasil, renderUnjuran, bindUnjuran } from './unjuran-v.js';
 
 // Warna ikut tema (token --p1 hingga --p9 dalam app.css).
@@ -69,6 +70,8 @@ export default {
         ${u ? '' : `<div class="pk-leg">${semua.map((x) => `<span><i style="background:${warnaUnit(x)}"></i>${esc(unitPendek(x))}</span>`).join('')}</div>`}
       </section>
 
+      ${kadSasaran(y, u)}
+
       ${u ? '' : `<section class="card">
         <div><h2 class="h2">Ikut unit</h2><div class="sub">Tekan unit untuk lihat jenis permitnya.</div></div>
         <div class="ulist">${units.map(([x, v]) => {
@@ -114,6 +117,8 @@ export default {
     const ys = years();
     const y = Number(ctx.q.get('tahun')) || ys[0];
     const h = hasilUnit(y, cariUnit(kunci));
+    const ks = el.querySelector('[data-sasaran]');
+    if (ks) ks.addEventListener('click', () => bukaSasaran(ctx, y));
     const hu = el.querySelector('#hl-u');
     hu.addEventListener('change', () => {
       el.querySelector('#hl-jana').lastChild.textContent = `Buka laporan ${hu.value ? hu.selectedOptions[0].textContent.replace(/^Unit\s+/i, '') : 'semua unit'}`;

@@ -1214,3 +1214,15 @@ details[open] > summary .mn-chev { transform: rotate(180deg); }
 .panel .st-big, .dside .st-big { font-size: 40px; }
 .pn, .kv-g, .qas, .tl, .utabs, .stk { flex-shrink: 0; }
 .panel > * { flex-shrink: 0; }
+
+/* Sasaran kutipan ikut unit (1.16.0) */
+.ss-b { display: block; height: 6px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.ss-b i { display: block; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
+.ss-b.ok i { background: var(--green); }
+.ss-l { display: flex; flex-direction: column; }
+.ss-r { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ss-r:first-child { border-top: 0; padding-top: 2px; }
+.ss-r:last-child { padding-bottom: 0; }
+.ss-k { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.ss-m { display: flex; flex-direction: column; gap: 14px; }
+.ss-m .hint { margin: 4px 0 0; }

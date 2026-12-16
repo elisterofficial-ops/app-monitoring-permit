@@ -133,7 +133,8 @@ export function detailBody(r, { link = pageLink } = {}) {
 
   // Butang pantas: Baharui, Lokasi, Sunting (atau WhatsApp bila tidak boleh sunting).
   const qa = [];
-  const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD';
+  // Permit yang sudah diperbaharui tiada butang Baharui, supaya pembaharuannya tidak dibuat dua kali.
+  const renew = edit && r.tempoh !== 'SEKALI BAYAR' && r.status !== 'REKOD' && !state.renewals.has(r.id);
   if (renew) qa.push(`<a class="qa primary" href="#/baharui/${encodeURIComponent(r.id)}">${I.renew}Baharui</a>`);
   if (r.koordinat) qa.push(`<a class="qa" href="${esc(mapsUrl(r.koordinat))}" target="_blank" rel="noopener">${I.pin}Lokasi</a>`);
   else if (edit) qa.push(`<button type="button" class="qa dashed" data-act="lokasi">${I.locate}Tanda lokasi</button>`);

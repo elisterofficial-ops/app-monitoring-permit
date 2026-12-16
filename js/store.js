@@ -648,7 +648,8 @@ const demoMuat = () => { applyRaw({ ...state._demoRaw, loadedAt: Date.now() }); 
 // ID yang pernah dipakai, termasuk rekod dalam Tong sampah, supaya ID lama tidak diberi kepada rekod baru.
 const idTong = () => state.tong.map((t) => t.id);
 
-export async function addRecord(data) {
+// ditulis(id) dipanggil sebaik sahaja baris masuk Sheet, sebelum log dan muat semula, supaya cubaan semula tidak menulis dua kali.
+export async function addRecord(data, { ditulis } = {}) {
   const clean = {};
   for (const k of INPUT_KEYS) if (data[k] != null && data[k] !== '') clean[k] = data[k];
   let id;
@@ -663,6 +664,7 @@ export async function addRecord(data) {
     clean.id = id;
     await sheets.batchValues(state.sheetId, cellRanges(ids.length + 1, clean));
   }
+  if (ditulis) ditulis(id);
   const bayar = data.dibayar ? ` · ${fmtRM(data.dibayar)}` : '';
   await catat([{ tindakan: 'TAMBAH', id, butiran: `${scase(data.jenis)} · ${data.nama || ''}${data.idLama ? ` · pembaharuan ${data.idLama}` : ''}${bayar}` }]);
   if (state.demo) demoMuat(); else await load();
@@ -1045,6 +1047,35 @@ export async function ubahTetapan(list) {
   if (!sel.length) return false;
   await tulisTetapan(sel);
   await catat([{ tindakan: 'TETAPAN', id: '', butiran: ubah.join(', ') }]);
+  if (state.demo) demoMuat(); else await load();
+  return true;
+}
+
+// Sasaran kutipan setahun ikut unit. list: [{ unit, nilai }], nilai null mengosongkan sasaran unit itu.
+export const labelSasaran = (tahun, unit) => `Sasaran kutipan ${tahun}: ${unit}`;
+export async function simpanSasaran(tahun, list) {
+  if (!bolehUbahTetapan()) throw new Error(TETAPAN_ADMIN);
+  await tetapanSegar();
+  if (state.tcols.label == null || state.tcols.nilai == null) throw new Error('Lajur "Tetapan" dan "Nilai" tiada dalam TETAPAN.');
+  const sel = [];
+  const ubah = [];
+  let akhir = Math.max(1, ...state.tetapan.settings.map((x) => x.row));
+  for (const { unit, nilai } of list) {
+    const label = labelSasaran(tahun, unit);
+    const s = state.tetapan.settings.find((x) => x.label.toUpperCase() === label.toUpperCase());
+    if (s ? samaTetapan(s.value, nilai) : nilai == null) continue;
+    let row = s && s.row;
+    if (!row) {
+      row = barisKosong(['label', 'nilai'], akhir + 1);
+      akhir = row;
+      sel.push({ row, key: 'label', value: label });
+    }
+    sel.push({ row, key: 'nilai', value: nilai });
+    ubah.push(`${unit}: ${s && numOrNull(s.value) != null ? fmtRM(numOrNull(s.value)) : 'tiada'} → ${nilai == null ? 'tiada' : fmtRM(nilai)}`);
+  }
+  if (!sel.length) return false;
+  await tulisTetapan(sel);
+  await catat([{ tindakan: 'TETAPAN', id: '', butiran: `Sasaran kutipan ${tahun}. ${ubah.join('; ')}` }]);
   if (state.demo) demoMuat(); else await load();
   return true;
 }

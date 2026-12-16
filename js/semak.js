@@ -52,6 +52,8 @@ export function namaMirip(a, b) {
 
 export const NISBAH_MIN = 0.2;
 export const NISBAH_MAX = 5;
+const MULA_JAUH = 180; // hari
+const SETAHUN_MIN = 330; // hari
 
 // Jumlah ikut kadar: formula Sheet jika ada, jika tidak dikira dalam app.
 export function kiraan(r) {
@@ -81,8 +83,31 @@ export function semakTarikh(r) {
       out.push(`Tarikh mula sama dengan tarikh tamat (${fmtMed(r.mula)}). Tempoh 1 hari${r.dibayar ? `, tetapi ${fmtRM(r.dibayar)} dibayar` : ''}.`);
     } else if (r.tempoh === 'TAHUNAN' && hari > 3 * 366) out.push(`Tempoh ${(hari / 365).toFixed(1)} tahun (${fmtMed(r.mula)} hingga ${fmtMed(r.tamat)}), terlalu panjang.`);
   }
+  // Tahun tersalah taip (contoh 2027 bagi 2026): ID rekod pun ikut tahun yang salah.
+  const lagi = r.mula ? diffDays(today(), r.mula) : 0;
+  if (lagi > MULA_JAUH) out.push(`Tarikh mula ${fmtMed(r.mula)} masih ${Math.round(lagi / 30.4375)} bulan lagi. Semak tahunnya.`);
   if (r.tarikhBayar && diffDays(today(), r.tarikhBayar) > 7) out.push(`Tarikh bayar ${fmtMed(r.tarikhBayar)} belum tiba.`);
   return out;
+}
+
+// Permit setahun yang ditanda Bermusim: bila tamat ia jadi Selesai, jadi tiada siapa diingatkan untuk baharui.
+export function semakTempoh(r) {
+  if (r.tempoh !== 'BERMUSIM' || !r.mula || !r.tamat) return '';
+  const hari = diffDays(r.mula, r.tamat) + 1;
+  if (hari < SETAHUN_MIN) return '';
+  return `Ditanda Bermusim tetapi tempohnya ${Math.round(hari / 30.4375)} bulan. Bila tamat, ia terus jadi Selesai dan tidak masuk Perlu tindakan.`;
+}
+
+// Bayaran yang diisi separuh: ada tarikh atau resit tanpa jumlah, atau ada jumlah tanpa tarikh.
+export function semakSeparuh(r) {
+  const jumlah = r.dibayar > 0;
+  const resit = String(r.resit || '').trim();
+  if (!jumlah && (r.tarikhBayar || resit)) {
+    const ada = [r.tarikhBayar ? `Tarikh bayar ${fmtMed(r.tarikhBayar)}` : '', resit ? `${r.tarikhBayar ? 'no.' : 'No.'} resit ${resit}` : ''].filter(Boolean).join(' dan ');
+    return `${ada} sudah diisi, tetapi jumlah dibayar kosong.`;
+  }
+  if (jumlah && !r.tarikhBayar) return `${fmtRM(r.dibayar)} dibayar, tetapi tarikh bayar kosong. Bayaran ini tidak dikira dalam Hasil.`;
+  return '';
 }
 
 // Had beza tarikh ikut panjang tempoh: permit setahun boleh beza sebulan, permit sehari mesti hari yang sama.
@@ -108,7 +133,8 @@ export function calonBerganda(r, records = state.records) {
   const { prev, next } = r.id && state.byId.has(r.id) ? chain(r) : { prev: [], next: [] };
   const skip = new Set([r.id, r.idLama, ...prev.map((x) => x.id), ...next.map((x) => x.id)].filter(Boolean));
   return records.filter((x) => {
-    if (skip.has(x.id) || x.idLama === r.id || x.jenis !== r.jenis) return false;
+    // Permit baharu belum ada ID, jadi idLama kosong tidak boleh dianggap pautan kepadanya.
+    if (skip.has(x.id) || (r.id && x.idLama === r.id) || x.jenis !== r.jenis) return false;
     const had = Math.min(31, Math.floor(Math.min(lama(x), lama(r)) / 4));
     if (!dekat(x.mula, r.mula, had) || !dekat(x.tamat, r.tamat, had)) return false;
     if (beza(x.kawasan || x.kedudukan, r.kawasan || r.kedudukan)) return false;
@@ -148,6 +174,13 @@ export function senaraiIsu() {
     }
     const t = semakTarikh(r);
     if (t.length) isu.push({ jenis: 'TARIKH', key: `TARIKH|${r.id}|${iso(r.mula)}|${iso(r.tamat)}|${iso(r.tarikhBayar)}`, ids: [r.id], r, teks: t.join(' ') });
+    const p = semakTempoh(r);
+    if (p) isu.push({ jenis: 'TEMPOH', key: `TEMPOH|${r.id}|${iso(r.mula)}|${iso(r.tamat)}`, ids: [r.id], r, teks: p });
+    // Rekod lama yang sudah diperbaharui atau selesai tidak disenaraikan semata-mata kerana tarikh bayarnya tiada.
+    const sp = semakSeparuh(r);
+    if (sp && !(r.dibayar > 0 && (r.status === 'DIPERBAHARUI' || r.status === 'SELESAI'))) {
+      isu.push({ jenis: 'SEPARUH', key: `SEPARUH|${r.id}|${r.dibayar || ''}|${iso(r.tarikhBayar)}|${kod(r.resit)}`, ids: [r.id], r, teks: sp });
+    }
   }
   const dilihat = new Set();
   for (const r of state.records) {

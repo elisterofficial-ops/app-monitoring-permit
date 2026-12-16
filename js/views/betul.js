@@ -8,8 +8,10 @@ import { senaraiIsu, belumLengkap } from '../semak.js';
 
 const KUMP = [
   ['BAYARAN', 'Bayaran jauh berbeza dengan kadar', 'Kurang satu perlima atau lebih lima kali ganda daripada kiraan kadar. Selalunya salah taip, contohnya 1.80 bagi 1,800.'],
+  ['SEPARUH', 'Bayaran diisi separuh', 'Ada tarikh bayar atau no. resit tanpa jumlah, atau ada jumlah tanpa tarikh bayar.'],
   ['BERGANDA', 'Mungkin rekod berganda', 'Jenis sama, nama hampir sama dan tempoh hampir sama. Mungkin permit yang sama dimasukkan dua kali.'],
-  ['TARIKH', 'Tarikh tak masuk akal', 'Tarikh tamat sebelum tarikh mula, tempoh terlalu pendek atau panjang, atau tarikh bayar belum tiba.'],
+  ['TARIKH', 'Tarikh tak masuk akal', 'Tarikh tamat sebelum tarikh mula, tempoh terlalu pendek atau panjang, tarikh mula terlalu jauh, atau tarikh bayar belum tiba.'],
+  ['TEMPOH', 'Permit setahun ditanda Bermusim', 'Permit bermusim tidak diingatkan untuk pembaharuan. Tukar kepada Tahunan jika ia perlu dibaharui setiap tahun.'],
 ];
 
 const buka = (id) => `#/permit/${encodeURIComponent(id)}`;

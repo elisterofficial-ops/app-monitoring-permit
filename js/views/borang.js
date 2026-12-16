@@ -4,13 +4,13 @@ import {
   esc, fmtDate, fmtMed, fmtRM, isoDate, fromIso, today, addDays, diffDays, numOrNull, tcase, scase, norm, debounce, SEKALI, TEMPOH, tempohLabel,
 } from '../util.js';
 import {
-  state, jenisInfo, isRekod, anggaran, addRecord, updateRecord, frequent, shortName, addMonths, INPUT_KEYS,
+  state, jenisInfo, isRekod, anggaran, addRecord, updateRecord, load, frequent, shortName, addMonths, INPUT_KEYS,
   compressImage, uploadPhoto,
 } from '../store.js';
 import { header, empty, stepper, toast, busy, pickFile, getLocation, openSheet } from '../ui.js';
 import { scanPermit, confirmNumber, draft, imbasPermit, imbasResit, askMatch, simpanGambar, tungguGambar, kelompokDisimpan, kelompok } from './scan.js';
 import { sameName } from '../imbas.js';
-import { semakTarikh, calonBerganda, calonPembaharuan, NISBAH_MIN, NISBAH_MAX } from '../semak.js';
+import { semakTarikh, semakTempoh, semakSeparuh, calonBerganda, calonPembaharuan, NISBAH_MIN, NISBAH_MAX } from '../semak.js';
 import { AuthError } from '../google.js';
 
 const COPY_KEYS = ['jenis', 'tempoh', 'nama', 'pengurus', 'alamat', 'telefon', 'kawasan', 'kedudukan', 'kuantiti', 'k10', 'k20', 'hiburan', 'kadarKhas', 'koordinat', 'gambarLokasi'];
@@ -395,8 +395,16 @@ export default {
     };
     // Semakan sebelum simpan: bayaran, rekod berganda, tarikh dan pembaharuan. Amaran tidak menghalang simpan.
     const editId = mode === 'sunting' && src ? src.id : '';
+    let idBaru = ''; // rekod yang sudah masuk Sheet walaupun simpan tadi terputus
+    const idSendiri = () => editId || idBaru;
     const abaiDup = new Set();
     const bukanBaharu = new Set();
+    // Amaran semasa, dan amaran yang memang sudah ada pada rekod sebelum disunting (tidak ditanya lagi masa simpan).
+    let amaranKini = [];
+    let amaranAsal = null;
+    const kunciAmaran = (x) => `${x.tajuk}|${x.teks}`;
+    // Tarikh bayar diisi dengan tarikh hari ini secara automatik. Jika bayaran belum diisi, tarikh itu tidak disimpan.
+    const bayarAuto = () => mode !== 'sunting' && !f.dibayar && !String(f.resit || '').trim() && !touched.has('tarikhBayar') && !SCAN.has('tarikhBayar');
     const semakI = (jenis, tajuk, teks = '', btns = '') => `<div class="semak-i">
         <span class="semak-ic ${jenis}" aria-hidden="true">${jenis === 'ok' ? I.check : jenis === 'warn' ? '!' : 'i'}</span>
         <div class="semak-m"><span class="semak-t">${esc(tajuk)}</span>${teks ? `<span class="sub">${esc(teks)}</span>` : ''}${btns ? `<div class="row-btns">${btns}</div>` : ''}</div>
@@ -407,38 +415,55 @@ export default {
       const rekod = isRekod(f.jenis);
       const sekali = f.tempoh === SEKALI;
       const items = [];
+      amaranKini = [];
+      const amaran = (tajuk, teks, btns = '') => { amaranKini.push({ tajuk, teks }); items.push(semakI('warn', tajuk, teks, btns)); };
       const a = anggaran(f);
       const lama = f.idLama ? state.byId.get(f.idLama) : null;
       const lamaTeks = lama && lama.dibayar ? ` Permit lama ${lama.id} dibayar ${fmtRM(lama.dibayar)}.` : '';
       if (f.dibayar && a && a.total) {
         const n = f.dibayar / a.total;
         if (n < NISBAH_MIN || n > NISBAH_MAX) {
-          items.push(semakI('warn', `${fmtRM(f.dibayar)} jauh lebih ${n < 1 ? 'rendah' : 'tinggi'} daripada kiraan`, `Kiraan kadar ${fmtRM(a.total)} (${a.ket}).${lamaTeks}`,
-            `<button type="button" class="btn ghost sm" data-guna="${a.total}">Guna ${esc(fmtRM(a.total))}</button>`));
+          amaran(`${fmtRM(f.dibayar)} jauh lebih ${n < 1 ? 'rendah' : 'tinggi'} daripada kiraan`, `Kiraan kadar ${fmtRM(a.total)} (${a.ket}).${lamaTeks}`,
+            `<button type="button" class="btn ghost sm" data-guna="${a.total}">Guna ${esc(fmtRM(a.total))}</button>`);
         } else if (Math.abs(f.dibayar - a.total) <= 0.5) items.push(semakI('ok', 'Bayaran sama dengan kiraan', fmtRM(a.total)));
         else items.push(semakI('info', 'Bayaran berbeza sedikit daripada kiraan', `Ditulis ${fmtRM(f.dibayar)}, kiraan ${fmtRM(a.total)}.${lamaTeks}`));
-      } else if (!f.dibayar && f.jenis) items.push(semakI('info', 'Jumlah dibayar belum diisi', a ? `Kiraan kadar ${fmtRM(a.total)}.` : ''));
+      } else if (!f.dibayar && f.jenis && !(f.tarikhBayar && !bayarAuto()) && !String(f.resit || '').trim()) {
+        items.push(semakI('info', 'Jumlah dibayar belum diisi', [a ? `Kiraan kadar ${fmtRM(a.total)}.` : '', f.tarikhBayar ? 'Tarikh bayar tidak disimpan selagi jumlah kosong.' : ''].filter(Boolean).join(' ')));
+      }
+      const separuh = semakSeparuh({ ...f, tarikhBayar: bayarAuto() ? null : f.tarikhBayar });
+      if (separuh) {
+        amaran('Bayaran diisi separuh', separuh,
+          !f.dibayar && a && a.total ? `<button type="button" class="btn ghost sm" data-guna="${a.total}">Guna ${esc(fmtRM(a.total))}</button>` : '');
+      }
+      // Permit lama yang sudah ada pembaharuan lain.
+      const sudah = f.idLama ? state.renewals.get(f.idLama) : null;
+      const duaKali = sudah && sudah.id !== idSendiri() ? sudah : null;
       if (f.jenis && String(f.nama || '').trim()) {
-        const dup = calonBerganda({ ...f, id: editId }).filter((x) => !abaiDup.has(x.id)).slice(0, 2);
+        const dup = calonBerganda({ ...f, id: idSendiri() }).filter((x) => !abaiDup.has(x.id) && !(duaKali && x.id === duaKali.id)).slice(0, 2);
         for (const x of dup) {
           const tempoh = x.mula && x.tamat ? `${fmtMed(x.mula)} hingga ${fmtMed(x.tamat)}` : fmtMed(x.mula);
-          items.push(semakI('warn', 'Mungkin rekod berganda', `${x.id} ${x.nama}: ${[scase(x.jenis), x.kawasan ? tcase(x.kawasan) : '', tempoh, x.dibayar ? fmtRM(x.dibayar) : ''].filter(Boolean).join(', ')}.`,
-            `<a class="btn ghost sm" href="#/permit/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Buka rekod sedia ada</a><button type="button" class="btn ghost sm" data-bukan-dup="${esc(x.id)}">Ini permit lain</button>`));
+          amaran('Mungkin rekod berganda', `${x.id} ${x.nama}: ${[scase(x.jenis), x.kawasan ? tcase(x.kawasan) : '', tempoh, x.dibayar ? fmtRM(x.dibayar) : ''].filter(Boolean).join(', ')}.`,
+            `<a class="btn ghost sm" href="#/permit/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Buka rekod sedia ada</a><button type="button" class="btn ghost sm" data-bukan-dup="${esc(x.id)}">Ini permit lain</button>`);
         }
-        if (!dup.length) items.push(semakI('ok', 'Tiada rekod berganda', `Tiada ${scase(f.jenis).toLowerCase()} lain atas nama ini dalam tempoh yang sama.`));
+        if (!dup.length && !duaKali) items.push(semakI('ok', 'Tiada rekod berganda', `Tiada ${scase(f.jenis).toLowerCase()} lain atas nama ini dalam tempoh yang sama.`));
       }
       const t = semakTarikh({ ...f, tamat: sekali ? null : f.tamat });
-      if (t.length) items.push(semakI('warn', 'Tarikh tak masuk akal', t.join(' ')));
+      if (t.length) amaran('Tarikh tak masuk akal', t.join(' '));
       else if (f.mula && !rekod && (f.tamat || sekali)) {
         const hari = f.tamat ? diffDays(f.mula, f.tamat) + 1 : 0;
         const bln = Math.round(hari / 30.4375);
         items.push(semakI('ok', 'Tarikh munasabah', sekali ? `Mula ${fmtMed(f.mula)}, sekali bayar` : `${fmtMed(f.mula)} hingga ${fmtMed(f.tamat)}, ${bln >= 1 ? `${bln} bulan` : `${hari} hari`}`));
       }
-      if (f.idLama) {
+      const tp = semakTempoh(f);
+      if (tp) amaran('Permit setahun ditanda Bermusim', tp, '<button type="button" class="btn ghost sm" data-ke-tahunan>Tukar ke Tahunan</button>');
+      if (duaKali) {
+        amaran('Permit ini sudah diperbaharui', `${f.idLama} sudah diperbaharui sebagai ${duaKali.id}${duaKali.dibayar ? ` (${fmtRM(duaKali.dibayar)})` : ''}. Simpan sekali lagi akan buat dua rekod.`,
+          `<a class="btn ghost sm" href="#/permit/${encodeURIComponent(duaKali.id)}">Buka ${esc(duaKali.id)}</a>`);
+      } else if (f.idLama) {
         items.push(semakI('ok', 'Pembaharuan dikenal pasti', `${f.idLama} akan ditanda Diperbaharui.`,
           mode === 'tambah' || mode === 'ulang' ? '<button type="button" class="link" data-paut="">Buang pautan</button>' : ''));
       } else if (mode === 'tambah' || mode === 'ulang') {
-        const c = calonPembaharuan(f, editId).filter((x) => !bukanBaharu.has(x.id));
+        const c = calonPembaharuan(f, idSendiri()).filter((x) => !bukanBaharu.has(x.id));
         if (c.length) {
           const x = c[0];
           items.push(semakI('info', `Mungkin pembaharuan bagi ${x.id}`, `${x.nama}, tamat ${fmtMed(x.tamat)}${x.dibayar ? `, dibayar ${fmtRM(x.dibayar)}` : ''}.`,
@@ -447,7 +472,7 @@ export default {
       }
       box.hidden = !items.length;
       box.innerHTML = `<h2 class="h2">Semakan sebelum simpan</h2>${items.join('')}
-        ${items.some((x) => x.includes('semak-ic warn')) ? '<p class="semak-note">Amaran tidak menghalang simpan. Jika disimpan juga, rekod masuk senarai Perlu dibetulkan.</p>' : ''}`;
+        ${amaranKini.length ? '<p class="semak-note">App akan tanya sekali lagi sebelum simpan. Jika disimpan juga, rekod masuk senarai Perlu dibetulkan.</p>' : ''}`;
     };
 
     const refresh = () => {
@@ -579,6 +604,7 @@ export default {
       if (paut) { f.idLama = paut.dataset.paut; refresh(); if (f.idLama) toast(`Akan dipaut sebagai pembaharuan ${f.idLama}.`, 'ok'); return; }
       const bd = e.target.closest('[data-bukan-dup]');
       if (bd) { abaiDup.add(bd.dataset.bukanDup); refresh(); return; }
+      if (e.target.closest('[data-ke-tahunan]')) { f.tempoh = 'TAHUNAN'; touched.add('tempoh'); unmark('tempoh'); refresh(); return; }
       const bb = e.target.closest('[data-bukan-baharu]');
       if (bb) { bukanBaharu.add(bb.dataset.bukanBaharu); refresh(); return; }
       const use = e.target.closest('[data-use]');
@@ -694,6 +720,18 @@ export default {
       if (sv) save(sv);
     });
 
+    // Tanya sekali sebelum simpan jika ada amaran. Pulangkan true jika pengguna tetap mahu simpan.
+    const sahkanAmaran = (list) => new Promise((resolve) => {
+      let jawab = false;
+      openSheet(`<h2 class="h2">Semak dulu sebelum simpan</h2>
+        <div class="semak">${list.map((x) => semakI('warn', x.tajuk, x.teks)).join('')}</div>
+        <button type="button" class="btn primary big" id="sa-balik">Kembali dan betulkan</button>
+        <button type="button" class="btn ghost wide" id="sa-simpan">Simpan juga</button>`, (sheet, close) => {
+        sheet.querySelector('#sa-balik').addEventListener('click', close);
+        sheet.querySelector('#sa-simpan').addEventListener('click', () => { jawab = true; close(); });
+      }, () => resolve(jawab));
+    });
+
     async function save(btn) {
       const errs = [];
       if (!f.jenis) errs.push(['jenis', 'Pilih jenis permit.']);
@@ -708,6 +746,13 @@ export default {
         const first = $(`#f-${errs[0][0]}`);
         if (first) first.focus();
         toast(errs[0][1], 'err');
+        return;
+      }
+      refresh();
+      const tanya = amaranKini.filter((x) => !amaranAsal || !amaranAsal.has(kunciAmaran(x)));
+      if (tanya.length && !(await sahkanAmaran(tanya))) {
+        const box = $('#semak');
+        if (box) box.scrollIntoView({ block: 'center' });
         return;
       }
       // Gambar imbasan masih dimuat naik: tunggu supaya pautan Permit Asal ikut disimpan.
@@ -735,6 +780,7 @@ export default {
       }
       if (data.tempoh !== 'BERMUSIM') { data.k10 = data.k10 || null; data.k20 = data.k20 || null; data.hiburan = data.hiburan || null; }
       if (sekali) data.tamat = null;
+      if (bayarAuto()) data.tarikhBayar = null;
       busy(btn, true, 'Menyimpan…');
       try {
         if (mode === 'sunting') {
@@ -745,7 +791,17 @@ export default {
           toast(Object.keys(changes).length ? 'Perubahan disimpan.' : 'Tiada perubahan.', 'ok');
           ctx.go(kelompokDisimpan(d, src.id) ? '#/kelompok' : `#/permit/${encodeURIComponent(src.id)}`);
         } else {
-          const newId = await ctx.withAuth(() => addRecord(data));
+          // Jika sambungan atau log masuk terputus selepas baris ditulis, cubaan seterusnya mengemas kini rekod yang sama.
+          const newId = await ctx.withAuth(async () => {
+            if (!idBaru) return addRecord(data, { ditulis: (x) => { idBaru = x; } });
+            await load();
+            const ada = state.byId.get(idBaru);
+            if (!ada) throw new Error(`Rekod ${idBaru} sudah disimpan tetapi belum dapat dibaca semula. Semak dalam Cari sebelum cuba lagi.`);
+            const lain = {};
+            for (const [k, v] of Object.entries(data)) if (!same(v, ada[k])) lain[k] = v ?? '';
+            await updateRecord(idBaru, lain);
+            return idBaru;
+          });
           draft.v = null;
           toast(`Permit ${newId} disimpan.`, 'ok');
           ctx.go(kelompokDisimpan(d, newId) ? '#/kelompok' : `#/permit/${encodeURIComponent(newId)}`);
@@ -757,5 +813,6 @@ export default {
     }
 
     refresh();
+    if (mode === 'sunting' && !d) amaranAsal = new Set(amaranKini.map(kunciAmaran));
   },
 };
