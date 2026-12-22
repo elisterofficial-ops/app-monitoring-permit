@@ -286,14 +286,14 @@ function susun(s, teksGambar) {
     [['TARIKH', s.tarikh], ['MASA', s.masa]],
     [['LOKASI', s.lokasi]],
   ];
-  if (s.aktiviti) baris.push([['JENIS AKTIVITI', s.jenisAktiviti]]);
+  baris.push(s.aktiviti ? [['JENIS AKTIVITI', s.jenisAktiviti]] : [['TUJUAN PEMANTAUAN', s.tujuan]]);
   baris.push([['KOORDINAT GPS', s.koordinat || '-'], ['GAMBAR', teksGambar]]);
   baris.push([['DISEDIAKAN OLEH', s.oleh], ['PASUKAN', s.pasukan || '-']]);
   y = maklumat(pdf, baris, y) + 7.5;
 
   const al = new Aliran(pdf, y);
   al.buka();
-  al.tajuk(s.aktiviti ? 'BUTIRAN AKTIVITI' : 'PENEMUAN');
+  al.tajuk(s.aktiviti ? 'BUTIRAN AKTIVITI' : 'KETERANGAN PEMANTAUAN');
   al.perenggan(s.penemuan || '-');
   al.tajuk('KATEGORI KESALAHAN', { perlu: 100 });
   const kump = [...(s.kesalahan || [])];

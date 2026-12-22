@@ -2,6 +2,7 @@
 // LOG AKTIVITI (siapa buat apa), TONG SAMPAH (rekod yang dipadam, boleh dipulihkan dalam 30 hari),
 // SEMAKAN (amaran yang ditanda "bukan masalah"), PEMILIK (ejaan nama yang dipaut kepada satu pemilik)
 // dan LAPORAN HARIAN (laporan pemantauan dan aktiviti anggota).
+// Tab ANGGOTA (senarai anggota untuk Kehadiran) diisi oleh admin dalam Sheet; app hanya membacanya.
 // Tab DAFTAR dan TETAPAN tidak diubah strukturnya.
 import { sheets } from './google.js';
 import { state } from './store.js';
@@ -17,13 +18,16 @@ export const TAB = {
     title: 'LAPORAN HARIAN',
     masa: [3, 18, 19, 20],
     cols: [
-      ['id', 'ID Laporan'], ['kunci', 'Kunci'], ['sumber', 'Sumber'], ['masa', 'Masa Laporan'], ['kawasan', 'Kawasan'],
-      ['tempat', 'Butiran Tempat'], ['koordinat', 'Koordinat'], ['jenisAktiviti', 'Jenis Aktiviti'], ['penemuan', 'Penemuan / Butiran'],
+      ['id', 'ID Laporan'], ['kunci', 'Kunci'], ['sumber', 'Sumber'], ['masa', 'Masa Laporan'], ['lokasi', 'Lokasi'],
+      ['koordinat', 'Koordinat'], ['tujuan', 'Tujuan Pemantauan'], ['jenisAktiviti', 'Jenis Aktiviti'],
+      ['penemuan', 'Keterangan Pemantauan / Butiran Aktiviti'],
       ['kesalahan', 'Kesalahan'], ['kesalahanLain', 'Kesalahan Lain'], ['tindakan', 'Tindakan'], ['kehadiran', 'Kehadiran'],
       ['gambar', 'Gambar'], ['oleh', 'Disediakan Oleh'], ['jawatan', 'Jawatan'], ['pasukan', 'Pasukan'], ['emel', 'Emel'],
       ['dicipta', 'Dicipta'], ['dikemaskini', 'Dikemas Kini'], ['dipadam', 'Dipadam Pada'], ['pemilik', 'Pemilik'],
     ],
   },
+  // Sama dengan skrip pautan (LAJUR_ANGGOTA).
+  anggota: { title: 'ANGGOTA', masa: [], cols: [['nama', 'Nama'], ['jawatan', 'Jawatan'], ['pasukan', 'Pasukan'], ['peranan', 'Peranan Dalam Laporan']] },
 };
 
 // Tab kecil yang dibaca setiap kali data dimuat. LOG AKTIVITI dibaca bila skrinnya dibuka sahaja.

@@ -4,7 +4,7 @@ import { I } from '../icons.js';
 import { state } from '../store.js';
 import { header, toast, busy, openSheet, shareFile, empty } from '../ui.js';
 import { hasToken, AuthError } from '../google.js';
-import { esc, tcase, dayName, fmtMed, fmtJam, fmtLong, mapsUrl, timeAgo } from '../util.js';
+import { esc, dayName, fmtMed, fmtJam, fmtLong, mapsUrl, timeAgo } from '../util.js';
 import { siriSekarang, dariSiri } from '../tab.js';
 import {
   SUMBER, TB, laporanSemua, muatLaporan, masaDimuat, sudahDimuat, senaraiKeluar, keluarSemasa, cariLaporan, milikSaya,
@@ -220,16 +220,15 @@ function lihatView(ctx) {
     <div class="hr-head">${tagSumber(r)}${status}</div>
     ${r._lokal && r._ralat && r._status === 'hantar' ? `<div class="hr-banner"><span>${esc(r._ralat)}</span><button type="button" class="btn ghost sm" data-hantar>Hantar sekarang</button></div>` : ''}
     <section class="card hr-card">
-      <div class="hr-tl">${esc(tcase(r.kawasan) || r.tempat || '-')}</div>
-      ${r.kawasan && r.tempat ? `<div class="sub2">${esc(r.tempat)}</div>` : ''}
-      ${akt ? kv('Jenis aktiviti', esc(r.jenisAktiviti || '-')) : ''}
+      <div class="hr-tl">${esc(lokasiTeks(r) || '-')}</div>
+      ${akt ? kv('Jenis aktiviti', esc(r.jenisAktiviti || '-')) : kv('Tujuan', esc(r.tujuan || '-'))}
       ${kv('Tarikh', esc(d ? `${fmtMed(d)}, ${fmtJam(d)}` : '-'))}
       ${kv('Disediakan oleh', esc([r.oleh, r.jawatan].filter(Boolean).join(', ') || '-'))}
       ${kv('Pasukan', esc(r.pasukan))}
       ${kv('GPS', r.koordinat ? `${esc(r.koordinat)}${peta ? ` · <a href="${esc(peta)}" target="_blank" rel="noopener">Buka peta</a>` : ''}` : '')}
     </section>
     <section class="card hr-card">
-      <h2 class="lbl-k">${akt ? 'Butiran aktiviti' : 'Penemuan'}</h2>
+      <h2 class="lbl-k">${akt ? 'Butiran aktiviti' : 'Keterangan pemantauan'}</h2>
       <p class="hr-teks">${esc(r.penemuan || '-')}</p>
     </section>
     ${akt ? '' : `<section class="card hr-card">

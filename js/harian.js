@@ -17,7 +17,7 @@ import { str, norm, tcase, dayName, fmtLong, fmtJam } from './util.js';
 export const SUMBER = { PEMANTAUAN: 'Pemantauan Harian', AKTIVITI: 'Aktiviti Harian' };
 export const TINDAKAN = ['Notis Amaran', 'Kompaun', 'Sitaan', 'Tidak Berkenaan'];
 export const TB = 'Tidak Berkenaan';
-export const PERANAN = ['Ketua pasukan', 'Anggota', 'Pemandu', 'Agensi luar'];
+export const PERANAN = ['Ketua pasukan', 'Anggota', 'Juru gambar & video', 'Pemandu', 'Agensi luar'];
 export const MAKS_GAMBAR = 10;
 
 export class SkripLama extends Error {
@@ -104,9 +104,9 @@ export function dariBaris(o) {
     kunci: str(o.kunci),
     sumber,
     masa: typeof o.masa === 'number' ? o.masa : 0,
-    kawasan: str(o.kawasan),
-    tempat: str(o.tempat),
+    lokasi: str(o.lokasi),
     koordinat: str(o.koordinat),
+    tujuan: sumber === 'AKTIVITI' ? '' : str(o.tujuan),
     jenisAktiviti: str(o.jenisAktiviti),
     penemuan: String(o.penemuan == null ? '' : o.penemuan).replace(/\r/g, '').trim(),
     kesalahan: sumber === 'AKTIVITI' ? [] : baris(o.kesalahan),
@@ -138,9 +138,9 @@ export function keBaris(r) {
     kunci: r.kunci,
     sumber: SUMBER[r.sumber],
     masa: r.masa,
-    kawasan: r.kawasan || '',
-    tempat: r.tempat || '',
+    lokasi: r.lokasi || '',
     koordinat: r.koordinat || '',
+    tujuan: akt ? '' : r.tujuan || '',
     jenisAktiviti: akt ? r.jenisAktiviti || '' : '',
     penemuan: r.penemuan || '',
     kesalahan: akt ? '' : (r.kesalahan || []).join('\n'),
@@ -159,6 +159,22 @@ export function keBaris(r) {
   };
 }
 
+// Laporan dari versi 1.17.0 (Kawasan dan Butiran Tempat) ke bentuk semasa (satu medan Lokasi).
+export function seragam(r) {
+  if (!r || r.lokasi != null) return r;
+  r.lokasi = [tcase(r.kawasan), r.tempat].filter(Boolean).join(' · ');
+  if (r.tujuan == null) r.tujuan = '';
+  delete r.kawasan;
+  delete r.tempat;
+  return r;
+}
+
+// Peranan penyedia dalam Kehadiran: pilihan terakhir dalam telefon, kemudian senarai ANGGOTA.
+export function perananSaya(p = profil()) {
+  const a = cariAnggota(p.nama);
+  return p.peranan || (a && a.peranan) || 'Ketua pasukan';
+}
+
 // Laporan kosong untuk borang baharu.
 export function laporanBaharu(sumber = 'PEMANTAUAN') {
   const p = profil();
@@ -169,15 +185,15 @@ export function laporanBaharu(sumber = 'PEMANTAUAN') {
     id: '',
     sumber,
     masa: siriSekarang(),
-    kawasan: '',
-    tempat: '',
+    lokasi: '',
     koordinat: '',
+    tujuan: '',
     jenisAktiviti: '',
     penemuan: '',
     kesalahan: [],
     kesalahanLain: '',
     tindakan: [],
-    kehadiran: p.nama ? [{ nama: p.nama, peranan: p.peranan || 'Ketua pasukan' }] : [],
+    kehadiran: p.nama ? [{ nama: p.nama, peranan: perananSaya(p) }] : [],
     gambar: [],
     oleh: p.nama || '',
     jawatan: p.jawatan || '',
@@ -242,39 +258,59 @@ function dariBase64(b64, type = 'image/jpeg') {
 
 const kunciCache = () => `amp-harian:${state.sheetId}`;
 let senarai = null;
+let anggota = null;
 let dimuatPada = 0;
 let muatJanji = null;
 
-export function laporanSemua() {
-  if (senarai) return senarai;
+function bacaCache() {
   try {
     const c = JSON.parse(localStorage.getItem(kunciCache()) || 'null');
-    if (c && Array.isArray(c.r)) { senarai = c.r; dimuatPada = c.at || 0; }
+    if (c && Array.isArray(c.r)) { senarai = c.r.map(seragam); dimuatPada = c.at || 0; }
+    if (c && Array.isArray(c.a)) anggota = c.a;
   } catch {}
+}
+
+export function laporanSemua() {
+  if (!senarai) bacaCache();
   return senarai || [];
 }
+
+// Senarai anggota dari tab ANGGOTA: { nama, jawatan, pasukan, peranan }.
+export function senaraiAnggota() {
+  if (!anggota) bacaCache();
+  return anggota || [];
+}
+
+export function cariAnggota(nama) {
+  const k = norm(nama);
+  return k ? senaraiAnggota().find((a) => norm(a.nama) === k) || null : null;
+}
+
+const dariAnggota = (o) => ({ nama: str(o.nama).replace(/\s+/g, ' '), jawatan: str(o.jawatan), pasukan: str(o.pasukan), peranan: str(o.peranan) });
 
 export const masaDimuat = () => dimuatPada;
 export const sudahDimuat = () => !!senarai;
 
 function simpanCache() {
-  try { localStorage.setItem(kunciCache(), JSON.stringify({ at: dimuatPada, r: senarai })); } catch {}
+  try { localStorage.setItem(kunciCache(), JSON.stringify({ at: dimuatPada, r: senarai, a: anggota || [] })); } catch {}
 }
 
 async function bacaSemua() {
   if (state.ketua) {
     const j = await skrip('laporan', { hari: 400 });
-    return bacaBaris('harian', j.r || []);
+    return { rows: bacaBaris('harian', j.r || []), ang: j.a ? bacaBaris('anggota', j.a) : null };
   }
-  return bacaTab('harian');
+  const [rows, ang] = await Promise.all([bacaTab('harian'), bacaTab('anggota').catch(() => null)]);
+  return { rows, ang };
 }
 
 export function muatLaporan() {
   if (muatJanji) return muatJanji;
   muatJanji = (async () => {
     await sediaPemilik();
-    const rows = await bacaSemua();
+    const { rows, ang } = await bacaSemua();
     senarai = rows.map(dariBaris).filter((r) => r.kunci && !r.dipadam);
+    if (ang) anggota = ang.map(dariAnggota).filter((a) => a.nama);
     dimuatPada = Date.now();
     simpanCache();
     umum();
@@ -295,7 +331,7 @@ function gantiDalamSenarai(r) {
 let keluarCache = [];
 
 export async function senaraiKeluar() {
-  keluarCache = await idbSemua('keluar').catch(() => []);
+  keluarCache = (await idbSemua('keluar').catch(() => [])).map(seragam);
   return keluarCache;
 }
 
@@ -542,7 +578,7 @@ async function logoJpeg() {
 export const tarikhLaporan = (r) => dariSiri(r.masa);
 
 export function lokasiTeks(r) {
-  return [tcase(r.kawasan), r.tempat].filter(Boolean).join(' · ');
+  return str(r.lokasi);
 }
 
 // Kesalahan dikumpul ikut undang-undang, ikut susunan senarai.
@@ -593,6 +629,7 @@ export async function janaPdf(r) {
     lokasi: lokasi || '-',
     aktiviti: akt,
     jenisAktiviti: r.jenisAktiviti || '-',
+    tujuan: r.tujuan || '-',
     koordinat: r.koordinat,
     oleh: r.oleh,
     jawatan: r.jawatan,
@@ -602,7 +639,7 @@ export async function janaPdf(r) {
     kesalahanLain: akt ? '' : r.kesalahanLain,
     tindakan: akt ? TB : (r.tindakan || []).join('; ') || TB,
     kehadiran: (r.kehadiran || []).map((k) => (k.peranan ? `${k.nama}, ${k.peranan}` : k.nama)),
-    ringkas: [r.id || 'Belum dihantar', SUMBER[r.sumber], `${fmtLong(d)}, ${fmtJam(d)}`, tcase(r.kawasan) || r.tempat].filter(Boolean).join(' · '),
+    ringkas: [r.id || 'Belum dihantar', SUMBER[r.sumber], `${fmtLong(d)}, ${fmtJam(d)}`, lokasi].filter(Boolean).join(' · '),
     dijana: `Dijana oleh Monitoring System SDC pada ${fmtLong(kini)}, ${fmtJam(kini)}`,
     gambar,
   });
@@ -611,20 +648,31 @@ export async function janaPdf(r) {
 
 // ---------- Nama untuk Kehadiran ----------
 
-// Nama dari profil, senarai pasukan dalam telefon, laporan 60 hari lepas dan pengguna TETAPAN.
+// Calon untuk Kehadiran: { nama, peranan, pasukan, lain }. lain = anggota pasukan lain (disembunyikan dahulu).
+// Dengan senarai ANGGOTA: penyedia, nama yang pernah ditanda dalam telefon ini dan pasukan sendiri dahulu,
+// kemudian anggota lain ikut pasukan. Tanpa senarai: nama dari laporan 60 hari lepas dan pengguna TETAPAN.
 export function calonKehadiran() {
   const p = profil();
+  const ang = senaraiAnggota();
   const peta = new Map();
-  const tambah = (nama, peranan, utama = false) => {
+  const tambah = (nama, peranan, lain = false) => {
     const n = str(nama);
     if (!n) return;
     const k = norm(n);
+    const a = cariAnggota(n);
     const ada = peta.get(k);
-    if (ada) { if (!ada.peranan && peranan) ada.peranan = peranan; return; }
-    peta.set(k, { nama: n, peranan: peranan || '', utama });
+    if (ada) { if (!ada.peranan && peranan) ada.peranan = peranan; if (!lain) ada.lain = false; return; }
+    peta.set(k, { nama: a ? a.nama : n, peranan: peranan || (a && a.peranan) || '', pasukan: a ? a.pasukan : '', lain });
   };
-  if (p.nama) tambah(p.nama, p.peranan || 'Ketua pasukan', true);
+  if (p.nama) tambah(p.nama, perananSaya(p));
   (p.pasukanSaya || []).forEach((x) => tambah(x.nama, x.peranan));
+  if (ang.length) {
+    const saya = cariAnggota(p.nama);
+    const pasukan = norm(p.pasukan || (saya && saya.pasukan));
+    ang.filter((a) => pasukan && norm(a.pasukan) === pasukan).forEach((a) => tambah(a.nama, a.peranan));
+    ang.forEach((a) => tambah(a.nama, a.peranan, true));
+    return [...peta.values()];
+  }
   const had = siriSekarang() - 60;
   laporanSemua().filter((r) => r.masa >= had).sort((a, b) => b.masa - a.masa)
     .forEach((r) => r.kehadiran.forEach((k) => tambah(k.nama, k.peranan)));
@@ -642,6 +690,7 @@ export function ingatKehadiran(kehadiran) {
   simpanProfil({ pasukanSaya: [...peta.values()].slice(-40), ...(diri ? { peranan: diri.peranan } : {}) });
 }
 
-export function jenisAktivitiLama() {
-  return [...new Set(laporanSemua().map((r) => r.jenisAktiviti).filter(Boolean))].slice(0, 30);
-}
+const lama = (k) => [...new Set(laporanSemua().slice().sort((a, b) => b.masa - a.masa).map((r) => str(r[k])).filter(Boolean))].slice(0, 30);
+export const jenisAktivitiLama = () => lama('jenisAktiviti');
+export const lokasiLama = () => lama('lokasi');
+export const tujuanLama = () => lama('tujuan');

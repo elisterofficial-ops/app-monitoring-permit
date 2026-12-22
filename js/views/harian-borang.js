@@ -4,14 +4,14 @@
 import { I } from '../icons.js';
 import { state, compressImage } from '../store.js';
 import { toast, busy, openSheet, pickFile, getLocation } from '../ui.js';
-import { esc, tcase, norm, debounce, fmtMed, fmtJam, isoDate, DAY } from '../util.js';
+import { esc, str, norm, debounce, fmtMed, fmtJam, isoDate, DAY } from '../util.js';
 import { dariSiri } from '../tab.js';
 import { UNDANG, KESALAHAN, cariKesalahan, seksyen } from '../kesalahan.js';
 import { keBuffer, keBlob } from '../idb.js';
 import {
   SUMBER, TINDAKAN, TB, PERANAN, MAKS_GAMBAR, laporanBaharu, cariLaporan, simpanDraf, buangDraf, senaraiKeluar, muatLaporan,
   laporanSemua, profil, simpanProfil, profilLengkap, lalaiProfil, calonKehadiran, ingatKehadiran, jenisAktivitiLama,
-  hantarSemua, blobGambar, seksyenPendek, milikSaya, sediaPemilik,
+  lokasiLama, tujuanLama, senaraiAnggota, cariAnggota, perananSaya, hantarSemua, blobGambar, seksyenPendek, milikSaya, sediaPemilik,
 } from '../harian.js';
 
 // Draf yang sedang diisi tetapi belum disimpan ke telefon (borang baharu yang belum diubah).
@@ -32,7 +32,8 @@ function laporanUntuk(ctx) {
 }
 
 const labelUU = (u) => u.penuh.replace('Pihak Berkuasa Tempatan', 'PBT');
-const kosong = (f) => !f.tempat && !f.kawasan && !f.penemuan && !f.jenisAktiviti && !f.kesalahan.length && !f.kesalahanLain && !f.gambar.length && !f.tindakan.length;
+const kosong = (f) => !f.lokasi && !f.tujuan && !f.penemuan && !f.jenisAktiviti && !f.kesalahan.length && !f.kesalahanLain && !f.gambar.length && !f.tindakan.length;
+const senaraiPilihan = (id, list) => `<datalist id="${id}">${list.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
 
 function nilaiMasa(serial) {
   const d = dariSiri(serial);
@@ -74,22 +75,23 @@ function bhgAuto(f) {
 
 function bhgLokasi(f) {
   const akt = f.sumber === 'AKTIVITI';
-  const senarai = [...state.tetapan.kawasan];
-  if (f.kawasan && !senarai.includes(f.kawasan)) senarai.push(f.kawasan);
   return `${akt ? `<div class="fld"><label class="lbl" for="hb-jenis">Jenis aktiviti</label>
       <input id="hb-jenis" class="inp" data-k="jenisAktiviti" list="hb-jenis-l" value="${esc(f.jenisAktiviti)}" placeholder="Contoh: cat petak parkir, jaga event" autocomplete="off">
-      <datalist id="hb-jenis-l">${jenisAktivitiLama().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      ${senaraiPilihan('hb-jenis-l', jenisAktivitiLama())}
       <p class="hint">Tulis sendiri.</p></div>` : ''}
-    <div class="fld"><label class="lbl" for="hb-kawasan">${akt ? 'Lokasi aktiviti' : 'Lokasi pemantauan'}</label>
-      <select id="hb-kawasan" class="inp" data-k="kawasan"><option value="">Pilih kawasan…</option>${senarai.map((k) => `<option value="${esc(k)}"${k === f.kawasan ? ' selected' : ''}>${esc(tcase(k))}</option>`).join('')}</select></div>
-    <div class="fld"><label class="lbl" for="hb-tempat">Butiran tempat</label>
-      <input id="hb-tempat" class="inp" data-k="tempat" value="${esc(f.tempat)}" placeholder="Contoh: tiang lampu depan deretan kedai Blok B"></div>
-    <div class="hb-gps"><span class="ic-s">${I.locate}</span><span id="hb-gps-t">${f.koordinat ? `GPS diambil sendiri: ${esc(f.koordinat)}` : 'GPS belum diambil'}</span><button type="button" class="mini" data-gps>${f.koordinat ? 'Ambil semula' : 'Ambil GPS'}</button></div>`;
+    <div class="fld"><label class="lbl" for="hb-lokasi">${akt ? 'Lokasi aktiviti' : 'Lokasi pemantauan'}</label>
+      <input id="hb-lokasi" class="inp" data-k="lokasi" list="hb-lokasi-l" value="${esc(f.lokasi)}" placeholder="Contoh: deretan kedai Blok B, Jalan Utama" autocomplete="off">
+      ${senaraiPilihan('hb-lokasi-l', lokasiLama())}
+      <p class="hint">Taip sendiri.</p></div>
+    <div class="hb-gps"><span class="ic-s">${I.locate}</span><span id="hb-gps-t">${f.koordinat ? `GPS diambil sendiri: ${esc(f.koordinat)}` : 'GPS belum diambil'}</span><button type="button" class="mini" data-gps>${f.koordinat ? 'Ambil semula' : 'Ambil GPS'}</button></div>
+    ${akt ? '' : `<div class="fld"><label class="lbl" for="hb-tujuan">Tujuan pemantauan</label>
+      <input id="hb-tujuan" class="inp" data-k="tujuan" list="hb-tujuan-l" value="${esc(f.tujuan)}" placeholder="Contoh: pemantauan iklan tanpa permit" autocomplete="off">
+      ${senaraiPilihan('hb-tujuan-l', tujuanLama())}</div>`}`;
 }
 
 function bhgPenemuan(f) {
   const akt = f.sumber === 'AKTIVITI';
-  return `<div class="fld"><label class="lbl" for="hb-pen">${akt ? 'Butiran aktiviti' : 'Penemuan'}</label>
+  return `<div class="fld"><label class="lbl" for="hb-pen">${akt ? 'Butiran aktiviti' : 'Keterangan pemantauan'}</label>
     <textarea id="hb-pen" class="inp" data-k="penemuan" rows="5" placeholder="${akt ? '1. Cat semula petak parkir…' : '1. Banner dipasang tanpa kebenaran…'}">${esc(f.penemuan)}</textarea>
     <p class="hint">Baris dan nombor kekal sama dalam PDF.</p></div>`;
 }
@@ -115,20 +117,33 @@ function bhgKesalahan(f) {
   }).join('')}</div></div>`;
 }
 
-function bhgKehadiran(f, baris) {
-  const pilih = new Set(f.kehadiran.map((k) => norm(k.nama)));
+function barisHadir(f, b, i) {
+  const on = f.kehadiran.some((x) => norm(x.nama) === norm(b.nama));
+  const k = f.kehadiran.find((x) => norm(x.nama) === norm(b.nama));
+  const per = (k && k.peranan) || b.peranan || 'Anggota';
+  const ops = PERANAN.includes(per) ? PERANAN : [...PERANAN, per];
+  return `<div class="hb-hr${on ? ' on' : ''}">
+      <button type="button" class="hb-hn" role="checkbox" aria-checked="${on}" data-had="${i}"><span class="hb-box">${on ? I.check : ''}</span><span class="hb-nm">${esc(b.nama)}</span></button>
+      <label class="sr" for="hb-per-${i}">Peranan ${esc(b.nama)}</label>
+      <select class="sel hb-per" id="hb-per-${i}" data-per="${i}">${ops.map((p) => `<option${p === per ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
+    </div>`;
+}
+
+// Baris utama sentiasa dipapar. Anggota pasukan lain dipapar ikut pasukan bila dibuka, atau bila sudah ditanda.
+function bhgKehadiran(f, baris, lihatLain) {
+  const ditanda = (b) => f.kehadiran.some((x) => norm(x.nama) === norm(b.nama));
+  const utama = baris.map((b, i) => [b, i]).filter(([b]) => !b.lain || ditanda(b));
+  const lain = baris.map((b, i) => [b, i]).filter(([b]) => b.lain && !ditanda(b));
+  const kump = new Map();
+  lain.forEach(([b, i]) => {
+    const k = b.pasukan || 'Lain-lain';
+    if (!kump.has(k)) kump.set(k, []);
+    kump.get(k).push([b, i]);
+  });
   return `<div class="fld" id="hb-had-f"><span class="lbl">Kehadiran · ${f.kehadiran.length} orang</span>
-    <div class="hb-had">${baris.map((b, i) => {
-    const on = pilih.has(norm(b.nama));
-    const k = f.kehadiran.find((x) => norm(x.nama) === norm(b.nama));
-    const per = (k && k.peranan) || b.peranan || 'Anggota';
-    const ops = PERANAN.includes(per) ? PERANAN : [...PERANAN, per];
-    return `<div class="hb-hr${on ? ' on' : ''}">
-        <button type="button" class="hb-hn" role="checkbox" aria-checked="${on}" data-had="${i}"><span class="hb-box">${on ? I.check : ''}</span><span class="hb-nm">${esc(b.nama)}</span></button>
-        <label class="sr" for="hb-per-${i}">Peranan ${esc(b.nama)}</label>
-        <select class="sel hb-per" id="hb-per-${i}" data-per="${i}">${ops.map((p) => `<option${p === per ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
-      </div>`;
-  }).join('')}</div>
+    <div class="hb-had">${utama.map(([b, i]) => barisHadir(f, b, i)).join('')}</div>
+    ${lain.length ? `<button type="button" class="btn ghost wide" data-lain aria-expanded="${lihatLain}">${lihatLain ? 'Sembunyi anggota lain' : `Anggota lain · ${lain.length} orang`}</button>
+      ${lihatLain ? [...kump].map(([k, rows]) => `<div class="hb-hg"><span class="lbl-k">${esc(k)}</span><div class="hb-had">${rows.map(([b, i]) => barisHadir(f, b, i)).join('')}</div></div>`).join('') : ''}` : ''}
     <button type="button" class="btn ghost wide dashed" data-tambah-had>${I.plus}<span>Tambah nama atau agensi luar (contoh: PDRM)</span></button></div>`;
 }
 
@@ -143,8 +158,8 @@ function bhgGambar(f) {
     </div>`}</div>`;
 }
 
-function isiBorang(f, baris) {
-  return `${bhgSumber(f)}${bhgAuto(f)}${bhgLokasi(f)}${bhgPenemuan(f)}${bhgKesalahan(f)}${bhgKehadiran(f, baris)}${bhgGambar(f)}`;
+function isiBorang(f, baris, lihatLain) {
+  return `${bhgSumber(f)}${bhgAuto(f)}${bhgLokasi(f)}${bhgPenemuan(f)}${bhgKesalahan(f)}${bhgKehadiran(f, baris, lihatLain)}${bhgGambar(f)}`;
 }
 
 // ---------- Pemilih kesalahan (skrin penuh) ----------
@@ -239,20 +254,31 @@ function pemilihKesalahan(awal) {
 
 function sheetProfil(onSimpan, wajib = false) {
   const p = { ...lalaiProfil(), ...profil() };
-  const pasukan = [...new Set(laporanSemua().map((r) => r.pasukan).filter(Boolean))].slice(0, 20);
+  const ang = senaraiAnggota();
+  const pasukan = [...new Set([...ang.map((a) => a.pasukan), ...laporanSemua().map((r) => r.pasukan)].filter(Boolean))].slice(0, 20);
   openSheet(`<h2 class="h2">Maklumat penyedia laporan</h2>
     <p class="sub2">${wajib ? 'Isi sekali sahaja dalam telefon ini.' : 'Disimpan dalam telefon ini.'} Nama ini dicetak dalam PDF sebagai penyedia laporan.</p>
-    <div class="fld"><label class="lbl" for="pf-nama">Nama penuh</label><input id="pf-nama" class="inp" autocomplete="name" value="${esc(p.nama)}"></div>
+    <div class="fld"><label class="lbl" for="pf-nama">Nama penuh</label><input id="pf-nama" class="inp" list="pf-nama-l" autocomplete="off" value="${esc(p.nama)}">
+      ${senaraiPilihan('pf-nama-l', ang.map((a) => a.nama))}
+      ${ang.length ? '<p class="hint">Pilih nama dari senarai anggota. Jawatan dan pasukan diisi sendiri.</p>' : ''}</div>
     <div class="fld"><label class="lbl" for="pf-jaw">Jawatan</label><input id="pf-jaw" class="inp" value="${esc(p.jawatan)}" placeholder="Contoh: Pembantu Penguatkuasa"></div>
     <div class="fld"><label class="lbl" for="pf-pas">Pasukan</label><input id="pf-pas" class="inp" list="pf-pas-l" value="${esc(p.pasukan)}" placeholder="Contoh: Pasukan A" autocomplete="off">
       <datalist id="pf-pas-l">${pasukan.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
     <p class="err" id="pf-err" role="alert"></p>
     <button type="button" class="btn primary big" id="pf-ok">Simpan</button>`, (sheet, close) => {
+    const nm = sheet.querySelector('#pf-nama');
+    nm.addEventListener('input', () => {
+      const a = cariAnggota(nm.value);
+      if (!a) return;
+      if (a.jawatan) sheet.querySelector('#pf-jaw').value = a.jawatan;
+      if (a.pasukan) sheet.querySelector('#pf-pas').value = a.pasukan;
+    });
     sheet.querySelector('#pf-ok').addEventListener('click', () => {
       const nama = sheet.querySelector('#pf-nama').value.trim().replace(/\s+/g, ' ');
       if (!nama) { sheet.querySelector('#pf-err').textContent = 'Isi nama penuh.'; sheet.querySelector('#pf-nama').focus(); return; }
       const lama = profil().nama || '';
-      const baru = simpanProfil({ nama, jawatan: sheet.querySelector('#pf-jaw').value.trim(), pasukan: sheet.querySelector('#pf-pas').value.trim() });
+      // Peranan yang diingat milik nama lama, jadi dibuang bila nama bertukar.
+      const baru = simpanProfil({ nama, jawatan: sheet.querySelector('#pf-jaw').value.trim(), pasukan: sheet.querySelector('#pf-pas').value.trim(), ...(norm(lama) !== norm(nama) ? { peranan: '' } : {}) });
       close();
       onSimpan(baru, lama);
     });
@@ -316,12 +342,20 @@ function bind(el, ctx) {
   let diSimpan = !kosong(f) || !!f._ubah;
   // Baris Kehadiran ditetapkan sekali supaya susunannya tidak melompat semasa ditanda.
   const baris = [];
-  const tambahBaris = (nama, peranan) => {
-    if (!nama || baris.some((b) => norm(b.nama) === norm(nama))) return;
-    baris.push({ nama, peranan });
+  let lihatLain = false;
+  const tambahBaris = (nama, peranan, x = {}) => {
+    if (!nama) return;
+    const ada = baris.find((b) => norm(b.nama) === norm(nama));
+    if (ada) { if (!x.lain) ada.lain = false; if (!ada.pasukan && x.pasukan) ada.pasukan = x.pasukan; return; }
+    baris.push({ nama, peranan, pasukan: x.pasukan || '', lain: !!x.lain });
+  };
+  const isiCalon = () => {
+    const c = calonKehadiran();
+    c.filter((x) => !x.lain).slice(0, 30).forEach((x) => tambahBaris(x.nama, x.peranan, x));
+    c.filter((x) => x.lain).forEach((x) => tambahBaris(x.nama, x.peranan, x));
   };
   f.kehadiran.forEach((k) => tambahBaris(k.nama, k.peranan));
-  calonKehadiran().slice(0, 30).forEach((c) => tambahBaris(c.nama, c.peranan));
+  isiCalon();
 
   const simpan = async () => {
     if (!diSimpan && kosong(f)) return;
@@ -355,17 +389,27 @@ function bind(el, ctx) {
     });
   };
   const lukis = () => {
-    form.innerHTML = isiBorang(f, baris);
+    form.innerHTML = isiBorang(f, baris, lihatLain);
     pasangThumb();
   };
+  // Lukis semula Kehadiran sahaja, supaya medan lain yang sedang ditaip tidak terganggu.
+  const lukisHadir = () => {
+    const x = form.querySelector('#hb-had-f');
+    if (x) x.outerHTML = bhgKehadiran(f, baris, lihatLain);
+  };
   lukis();
+  // Senarai anggota dan laporan terkini dari Sheet (untuk calon Kehadiran dan cadangan lokasi).
+  const bilAwal = baris.length;
+  muatLaporan().then(() => { isiCalon(); if (baris.length !== bilAwal) lukisHadir(); }).catch(() => {});
   // Penyedia laporan sentiasa di atas senarai Kehadiran dan ditanda.
   const letakDiri = (p) => {
     f.oleh = p.nama; f.jawatan = p.jawatan; f.pasukan = p.pasukan;
-    if (!f.kehadiran.some((k) => norm(k.nama) === norm(p.nama))) f.kehadiran.unshift({ nama: p.nama, peranan: p.peranan || 'Ketua pasukan' });
+    if (!f.kehadiran.some((k) => norm(k.nama) === norm(p.nama))) f.kehadiran.unshift({ nama: p.nama, peranan: perananSaya(p) });
     const i = baris.findIndex((b) => norm(b.nama) === norm(p.nama));
-    const diri = i >= 0 ? baris.splice(i, 1)[0] : { nama: p.nama, peranan: p.peranan || 'Ketua pasukan' };
+    const diri = i >= 0 ? baris.splice(i, 1)[0] : { nama: p.nama, peranan: perananSaya(p), pasukan: p.pasukan || '' };
+    diri.lain = false;
     baris.unshift(diri);
+    isiCalon();
   };
   if (!profilLengkap()) {
     sheetProfil((p) => { letakDiri(p); lukis(); ubah(); }, true);
@@ -436,10 +480,12 @@ function bind(el, ctx) {
     }
     if (b.matches('[data-profil]')) {
       sheetProfil((p, lama) => {
-        const diri = lama && f.kehadiran.find((x) => norm(x.nama) === norm(lama));
-        if (diri) diri.nama = p.nama;
-        const bd = lama && baris.find((x) => norm(x.nama) === norm(lama));
-        if (bd) bd.nama = p.nama;
+        // Nama penyedia bertukar: nama lama tidak lagi ditanda (dan dibuang jika bukan dari senarai anggota).
+        if (lama && norm(lama) !== norm(p.nama)) {
+          f.kehadiran = f.kehadiran.filter((x) => norm(x.nama) !== norm(lama));
+          const i = baris.findIndex((x) => norm(x.nama) === norm(lama));
+          if (i >= 0 && !cariAnggota(lama)) baris.splice(i, 1);
+        }
         letakDiri(p);
         lukis();
         ubah();
@@ -473,6 +519,7 @@ function bind(el, ctx) {
       ubah();
       return;
     }
+    if (b.matches('[data-lain]')) { lihatLain = !lihatLain; lukisHadir(); return; }
     if (b.dataset.had != null) {
       const x = baris[Number(b.dataset.had)];
       const ada = f.kehadiran.some((y) => norm(y.nama) === norm(x.nama));
@@ -483,13 +530,13 @@ function bind(el, ctx) {
         nama: y.nama,
         peranan: norm(y.nama) === norm(x.nama) ? (sel ? sel.value : y.peranan || 'Anggota') : (f.kehadiran.find((z) => norm(z.nama) === norm(y.nama)) || y).peranan || 'Anggota',
       }));
-      lukis();
+      lukisHadir();
       ubah();
       return;
     }
     if (b.matches('[data-tambah-had]')) {
       openSheet(`<h2 class="h2">Tambah kehadiran</h2>
-        <div class="fld"><label class="lbl" for="th-nama">Nama atau agensi</label><input id="th-nama" class="inp" placeholder="Contoh: Kpl. Ali (PDRM)"></div>
+        <div class="fld"><label class="lbl" for="th-nama">Nama atau agensi</label><input id="th-nama" class="inp" list="th-nama-l" autocomplete="off" placeholder="Contoh: Kpl. Ali (PDRM)">${senaraiPilihan('th-nama-l', senaraiAnggota().map((a) => a.nama))}</div>
         <div class="fld"><label class="lbl" for="th-per">Peranan</label><select id="th-per" class="inp">${PERANAN.map((p) => `<option${p === 'Anggota' ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
         <p class="err" id="th-err" role="alert"></p>
         <button type="button" class="btn primary big" id="th-ok">Tambah</button>`, (sheet, close) => {
@@ -502,6 +549,8 @@ function bind(el, ctx) {
           if (!n) { sheet.querySelector('#th-err').textContent = 'Isi nama.'; nama.focus(); return; }
           const per = sheet.querySelector('#th-per').value;
           tambahBaris(n, per);
+          const bb = baris.find((y) => norm(y.nama) === norm(n));
+          if (bb) bb.lain = false;
           if (!f.kehadiran.some((y) => norm(y.nama) === norm(n))) f.kehadiran.push({ nama: n, peranan: per });
           close();
           lukis();
@@ -525,8 +574,10 @@ function bind(el, ctx) {
     const salah = [];
     if (!f.oleh) salah.push(['[data-profil]', 'Isi maklumat penyedia laporan dahulu.']);
     if (f.sumber === 'AKTIVITI' && !f.jenisAktiviti.trim()) salah.push(['#hb-jenis', 'Isi jenis aktiviti.']);
-    if (!f.kawasan && !f.tempat.trim()) salah.push(['#hb-kawasan', 'Pilih lokasi atau isi butiran tempat.']);
-    if (!f.penemuan.trim()) salah.push(['#hb-pen', f.sumber === 'AKTIVITI' ? 'Isi butiran aktiviti.' : 'Isi penemuan.']);
+    const akt = f.sumber === 'AKTIVITI';
+    if (!str(f.lokasi).trim()) salah.push(['#hb-lokasi', akt ? 'Isi lokasi aktiviti.' : 'Isi lokasi pemantauan.']);
+    if (!akt && !str(f.tujuan).trim()) salah.push(['#hb-tujuan', 'Isi tujuan pemantauan.']);
+    if (!f.penemuan.trim()) salah.push(['#hb-pen', akt ? 'Isi butiran aktiviti.' : 'Isi keterangan pemantauan.']);
     if (f.sumber === 'PEMANTAUAN' && !f.tindakan.length) salah.push(['#hb-tin-f', 'Pilih tindakan. Pilih Tidak Berkenaan jika tiada tindakan.']);
     if (!f.kehadiran.length) salah.push(['#hb-had-f', 'Tanda sekurang-kurangnya seorang dalam Kehadiran.']);
     return salah;
