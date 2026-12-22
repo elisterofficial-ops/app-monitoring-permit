@@ -25,6 +25,9 @@ import peta from './views/peta.js';
 import laporan from './views/laporan.js';
 import pengguna from './views/pengguna.js';
 import kadar from './views/kadar.js';
+import harian from './views/harian.js';
+import harianBorang from './views/harian-borang.js';
+import { mulaPenghantar } from './harian.js';
 import { bilIsu } from './semak.js';
 import { senaraiUnit, unitPendek, unitKunci, warnaUnit, kiraUnit } from './unit.js';
 
@@ -32,6 +35,7 @@ import { senaraiUnit, unitPendek, unitKunci, warnaUnit, kiraUnit } from './unit.
 const VIEWS = {
   utama, ketua: utama, cari, jadual, permit: butiran, tambah: borang, ulang: borang, baharui: borang, sunting: borang, hasil, profil,
   tong, log, betul, pemilik, import: importx, kelompok, peta, laporan, pengguna, kadar, menu,
+  harian, lph: harian, lapor: harianBorang,
 };
 const EDIT_ONLY = new Set(['tambah', 'ulang', 'baharui', 'sunting', 'tong', 'log', 'betul', 'import', 'kelompok', 'kadar', 'pengguna']);
 let app = document.getElementById('app');
@@ -64,9 +68,11 @@ function renderNav(active, hidden) {
   nav.hidden = false;
   const item = (r, ic, label) =>
     `<a href="#/${r}" class="nav-i${active === r ? ' on' : ''}"${active === r ? ' aria-current="page"' : ''}>${I[ic]}<span>${label}</span></a>`;
-  // Menu "Unit" membuka unit, paparan lain dan profil. Ketua dan pautan lihat sahaja tidak nampak Tambah.
+  // Menu "Unit" membuka unit, paparan lain dan profil. Ketua dan pautan lihat sahaja tidak nampak Tambah,
+  // tetapi semua orang (termasuk pautan lihat sahaja) boleh menulis Laporan harian.
   nav.innerHTML = item('utama', 'home', 'Utama') + item('cari', 'search', 'Cari')
     + (canEdit() ? item('tambah', 'plusc', 'Tambah') : '')
+    + item('harian', 'lapor', 'Laporan')
     + item('hasil', 'chart', 'Hasil') + item('menu', 'menu', 'Unit');
 }
 
@@ -103,6 +109,7 @@ function renderSide(active) {
       ${edit ? item('tambah', I.plusc, 'Tambah permit') : ''}
       ${item('hasil', I.chart, 'Hasil')}
       ${item('laporan', I.doc, 'Laporan PDF')}
+      ${item('harian', I.lapor, 'Laporan harian')}
       ${item('peta', I.pin, 'Peta premis')}
     </nav>
     <nav class="side-sec side-unit" aria-label="Unit">
@@ -358,6 +365,7 @@ function start() {
   stack.push(location.hash);
   route();
   mulaLangsung();
+  mulaPenghantar();
 }
 
 // ---------- Data langsung ----------

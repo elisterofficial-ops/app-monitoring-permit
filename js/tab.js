@@ -1,6 +1,7 @@
 // Tab tambahan dalam Google Sheet, dicipta oleh app sendiri bila mula diperlukan:
 // LOG AKTIVITI (siapa buat apa), TONG SAMPAH (rekod yang dipadam, boleh dipulihkan dalam 30 hari),
-// SEMAKAN (amaran yang ditanda "bukan masalah") dan PEMILIK (ejaan nama yang dipaut kepada satu pemilik).
+// SEMAKAN (amaran yang ditanda "bukan masalah"), PEMILIK (ejaan nama yang dipaut kepada satu pemilik)
+// dan LAPORAN HARIAN (laporan pemantauan dan aktiviti anggota).
 // Tab DAFTAR dan TETAPAN tidak diubah strukturnya.
 import { sheets } from './google.js';
 import { state } from './store.js';
@@ -11,6 +12,18 @@ export const TAB = {
   tong: { title: 'TONG SAMPAH', masa: 0, cols: [['masa', 'Dipadam Pada'], ['emel', 'Emel'], ['nama', 'Nama'], ['sebab', 'Sebab'], ['id', 'ID Rekod'], ['jenis', 'Jenis Permit'], ['pemohon', 'Nama Pemohon'], ['data', 'Data']] },
   semakan: { title: 'SEMAKAN', masa: 4, cols: [['kunci', 'Kunci'], ['id', 'ID Rekod'], ['keputusan', 'Keputusan'], ['emel', 'Emel'], ['masa', 'Masa']] },
   pemilik: { title: 'PEMILIK', masa: 4, cols: [['ejaan', 'Ejaan Dalam DAFTAR'], ['utama', 'Nama Utama'], ['keputusan', 'Keputusan'], ['emel', 'Emel'], ['masa', 'Masa']] },
+  // Susunan lajur ini sama dengan skrip pautan lihat sahaja (skrip-ketua/Code.gs, LAJUR_LAPORAN).
+  harian: {
+    title: 'LAPORAN HARIAN',
+    masa: [3, 18, 19, 20],
+    cols: [
+      ['id', 'ID Laporan'], ['kunci', 'Kunci'], ['sumber', 'Sumber'], ['masa', 'Masa Laporan'], ['kawasan', 'Kawasan'],
+      ['tempat', 'Butiran Tempat'], ['koordinat', 'Koordinat'], ['jenisAktiviti', 'Jenis Aktiviti'], ['penemuan', 'Penemuan / Butiran'],
+      ['kesalahan', 'Kesalahan'], ['kesalahanLain', 'Kesalahan Lain'], ['tindakan', 'Tindakan'], ['kehadiran', 'Kehadiran'],
+      ['gambar', 'Gambar'], ['oleh', 'Disediakan Oleh'], ['jawatan', 'Jawatan'], ['pasukan', 'Pasukan'], ['emel', 'Emel'],
+      ['dicipta', 'Dicipta'], ['dikemaskini', 'Dikemas Kini'], ['dipadam', 'Dipadam Pada'], ['pemilik', 'Pemilik'],
+    ],
+  },
 };
 
 // Tab kecil yang dibaca setiap kali data dimuat. LOG AKTIVITI dibaca bila skrinnya dibuka sahaja.
@@ -18,7 +31,7 @@ export const TAB_MUAT = ['tong', 'semakan', 'pemilik'];
 
 export const TONG_HARI = 30;
 
-const petik = (title) => `'${title.replace(/'/g, "''")}'`;
+export const petik = (title) => `'${title.replace(/'/g, "''")}'`;
 export const julat = (key) => `${petik(TAB[key].title)}!A1:Z`;
 
 // Masa tempatan sebagai nombor siri Sheets (hari sejak 30/12/1899, pecahan untuk jam).
@@ -92,7 +105,7 @@ async function pastikanTab(key) {
   await sheets.batchValues(state.sheetId, [{ range: `${petik(t.title)}!A1`, values: [t.cols.map((c) => c[1])] }]);
   await sheets.batchUpdate(state.sheetId, [
     { repeatCell: { range: { sheetId: sid, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true } } }, fields: 'userEnteredFormat.textFormat.bold' } },
-    { repeatCell: { range: { sheetId: sid, startRowIndex: 1, startColumnIndex: t.masa, endColumnIndex: t.masa + 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' } } }, fields: 'userEnteredFormat.numberFormat' } },
+    ...[].concat(t.masa).map((c) => ({ repeatCell: { range: { sheetId: sid, startRowIndex: 1, startColumnIndex: c, endColumnIndex: c + 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' } } }, fields: 'userEnteredFormat.numberFormat' } })),
   ]).catch(() => {});
   state.meta = await sheets.meta(state.sheetId);
 }
@@ -104,6 +117,17 @@ export async function tambahBaris(key, objs) {
   const rows = objs.map((o) => t.cols.map(([k]) => sel(o[k])));
   if (state.demo) { demoX()[key].push(...rows.map((r) => r.map((v) => (typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v)))); return; }
   await sheets.append(state.sheetId, `${petik(t.title)}!A1`, rows);
+}
+
+// Tulis semula satu baris (nombor baris dalam Sheet) dengan nilai baharu.
+export async function ubahBaris(key, row, obj) {
+  const t = TAB[key];
+  const vals = t.cols.map(([k]) => sel(obj[k]));
+  if (state.demo) {
+    demoX()[key][row - 1] = vals.map((v) => (typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v));
+    return;
+  }
+  await sheets.batchValues(state.sheetId, [{ range: `${petik(t.title)}!A${row}`, values: [vals] }]);
 }
 
 export async function bacaTab(key) {
